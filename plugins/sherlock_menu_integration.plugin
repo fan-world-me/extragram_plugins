@@ -1,0 +1,256 @@
+import asyncio
+import time
+import urllib.request
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, Any, Optional
+
+import zwylib
+
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from client_utils import get_last_fragment, send_message, get_user_config
+from android_utils import log, run_on_ui_thread
+from ui.alert import AlertDialogBuilder
+
+# --- НАСТРОЙКИ ПЛАГИНА ---
+# Текст, который будет отображаться в меню профиля
+MENU_ITEM_TEXT = "Найти в соцсетях (Шерлок)"
+
+# Список сайтов для поиска. {username} будет заменен на никнейм пользователя.
+# Вы можете добавлять или удалять сайты из этого списка.
+# Формат: "Название": "URL"
+SITES_TO_CHECK = {
+    "Instagram": "https://www.instagram.com/{username}",
+    "TikTok": "https://www.tiktok.com/@{username}",
+    "Twitter / X": "https://twitter.com/{username}",
+    "GitHub": "https://github.com/{username}",
+    "GitLab": "https://gitlab.com/{username}",
+    "Reddit": "https://www.reddit.com/user/{username}",
+    "YouTube": "https://www.youtube.com/@{username}",
+    "Twitch": "https://www.twitch.tv/{username}",
+    "Steam": "https://steamcommunity.com/id/{username}",
+    "Facebook": "https://www.facebook.com/{username}",
+    "VK": "https://vk.com/{username}",
+    "Telegram": "https://t.me/{username}",
+    "Pinterest": "https://www.pinterest.com/{username}",
+    "Medium": "https://medium.com/@{username}",
+    "DevianArt": "https://www.deviantart.com/{username}",
+    "SoundCloud": "https://soundcloud.com/{username}",
+    "Spotify": "https://open.spotify.com/user/{username}",
+    "HackerNews": "https://news.ycombinator.com/user?id={username}",
+    "Keybase": "https://keybase.io/{username}",
+    "Behance": "https://www.behance.net/{username}",
+    "Flickr": "https://www.flickr.com/people/{username}",
+    "Vimeo": "https://vimeo.com/{username}",
+    "Dribbble": "https://dribbble.com/{username}",
+    "Quora": "https://www.quora.com/profile/{username}",
+    "Roblox": "https://www.roblox.com/user.aspx?username={username}",
+    "Chess.com": "https://www.chess.com/member/{username}",
+    "Codeforces": "https://codeforces.com/profile/{username}",
+    "LeetCode": "https://leetcode.com/{username}",
+    "NPM": "https://www.npmjs.com/~{username}",
+    "PyPI": "https://pypi.org/user/{username}",
+    "Docker Hub": "https://hub.docker.com/u/{username}",
+    "Kaggle": "https://www.kaggle.com/{username}",
+    "Trello": "https://trello.com/{username}",
+    "Imgur": "https://imgur.com/user/{username}",
+    "Letterboxd": "https://letterboxd.com/{username}",
+    "Last.fm": "https://www.last.fm/user/{username}",
+    "Goodreads": "https://www.goodreads.com/{username}",
+    "Patreon": "https://www.patreon.com/{username}",
+    "Ko-fi": "https://ko-fi.com/{username}",
+    "Aparat": "https://www.aparat.com/{username}",
+    "OK.ru": "https://ok.ru/{username}",
+    "Tumblr": "https://{username}.tumblr.com",
+    "WordPress": "https://{username}.wordpress.com",
+    "Blogger": "https://{username}.blogspot.com",
+    "Snapchat": "https://www.snapchat.com/add/{username}",
+    "LinkedIn": "https://www.linkedin.com/in/{username}",
+    "About.me": "https://about.me/{username}",
+    "AngelList": "https://angel.co/u/{username}",
+    "Bitbucket": "https://bitbucket.org/{username}",
+    "SourceForge": "https://sourceforge.net/u/{username}",
+    "Replit": "https://replit.com/@{username}",
+    "CodePen": "https://codepen.io/{username}",
+    "Product Hunt": "https://www.producthunt.com/@{username}",
+    "Hashnode": "https://hashnode.com/@{username}",
+    "Dev.to": "https://dev.to/{username}",
+    "Stack Overflow": "https://stackoverflow.com/users/{username}",
+    "Freelancer": "https://www.freelancer.com/u/{username}",
+    "Fiverr": "https://www.fiverr.com/{username}",
+    "Etsy": "https://www.etsy.com/shop/{username}",
+    "eBay": "https://www.ebay.com/usr/{username}",
+    "Venmo": "https://venmo.com/{username}",
+    "Cash App": "https://cash.app/${username}",
+    "PayPal.me": "https://paypal.me/{username}",
+    "Mastodon (mastodon.social)": "https://mastodon.social/@{username}",
+    "Bluesky": "https://bsky.app/profile/{username}",
+    "Threads": "https://www.threads.net/@{username}",
+    "9GAG": "https://9gag.com/u/{username}",
+    "MyAnimeList": "https://myanimelist.net/profile/{username}",
+    "AniList": "https://anilist.co/user/{username}",
+    "Duolingo": "https://www.duolingo.com/profile/{username}",
+    "Weibo": "https://weibo.com/{username}",
+    "Xing": "https://www.xing.com/profile/{username}",
+    "Rumble": "https://rumble.com/user/{username}",
+    "Odysee": "https://odysee.com/@{username}",
+    "Wattpad": "https://www.wattpad.com/user/{username}",
+    "Houzz": "https://www.houzz.com/user/{username}",
+    "Untappd": "https://untappd.com/user/{username}",
+    "Strava": "https://www.strava.com/athletes/{username}",
+    "Warframe Forum": "https://forums.warframe.com/profile/{username}",
+}
+
+# Сколько сайтов проверять одновременно (чтобы не заспамить сеть тысячей
+# параллельных запросов, если список сильно расширят)
+MAX_CONCURRENT_REQUESTS = 25
+
+# Таймаут одного запроса, сек. Держим коротким — при 10 параллельных запросах
+# именно самый долгий/зависший сайт определяет общее время ответа.
+REQUEST_TIMEOUT = 4
+# --- КОНЕЦ НАСТРОЕК ---
+
+# Свой пул потоков под сетевые запросы (a не дефолтный executor event loop'а,
+# размер которого зависит от кол-ва ядер устройства и может быть меньше,
+# чем число сайтов).
+_HTTP_EXECUTOR = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS, thread_name_prefix="sherlock-http")
+
+__id__ = "sherlock_menu_integration"
+__name__ = "Sherlock Menu Integration"
+__description__ = "Ищет аккаунты пользователя по никнейму в различных соцсетях через меню профиля (асинхронно, через zwylib)."
+__author__ = "@UseLabBot"
+__version__ = "1.2.0"
+__icon__ = "UseLab/8"
+__min_version__ = "11.12.0"
+
+_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                  '(KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+}
+
+
+class SherlockPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self.progress_dialog: Optional[AlertDialogBuilder] = None
+
+    def on_plugin_load(self):
+        """Вызывается при загрузке плагина. Добавляет кнопку в меню."""
+        self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.PROFILE_ACTION_MENU,
+                text=MENU_ITEM_TEXT,
+                on_click=self._handle_profile_click,
+                # Условие: показывать кнопку только если у пользователя есть никнейм
+                condition="user.username != null",
+                icon="user_search"
+            )
+        )
+
+    def _handle_profile_click(self, context: Dict[str, Any]):
+        """Обрабатывает нажатие на кнопку в меню."""
+        user = context.get("user")
+        if not user or not user.username:
+            log("Sherlock: Не удалось получить пользователя или его никнейм.")
+            return
+
+        username = user.username
+        log(f"Sherlock: Начало поиска для пользователя @{username}")
+
+        current_fragment = get_last_fragment()
+        if current_fragment and current_fragment.getParentActivity():
+            activity = current_fragment.getParentActivity()
+            self.progress_dialog = AlertDialogBuilder(activity, AlertDialogBuilder.ALERT_TYPE_SPINNER)
+            self.progress_dialog.set_title("Поиск...")
+            self.progress_dialog.set_message(f"Ищем аккаунты для @{username}")
+            self.progress_dialog.set_cancelable(False)
+            self.progress_dialog.show()
+        else:
+            log("Sherlock: Не удалось получить контекст для отображения диалога.")
+
+        # Запускаем асинхронный поиск на выделенном event loop'е zwylib,
+        # чтобы все сайты опрашивались параллельно, а не по очереди.
+        zwylib.async_manager.run_task(self._perform_search_async(username))
+
+    @staticmethod
+    def _check_site_sync(name: str, url: str) -> Optional[str]:
+        """Блокирующая проверка одного сайта (выполняется в отдельном потоке пула)."""
+        start = time.monotonic()
+        try:
+            # Сначала пробуем HEAD — не тянем тело страницы, быстрее на тяжёлых сайтах
+            request = urllib.request.Request(url, headers=_HEADERS, method="HEAD")
+            try:
+                with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                    status = getattr(response, "status", 200)
+            except urllib.error.HTTPError as e:
+                # Некоторые сайты не поддерживают HEAD (405/501) — фолбэк на GET
+                if e.code in (405, 501):
+                    request = urllib.request.Request(url, headers=_HEADERS, method="GET")
+                    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                        status = getattr(response, "status", 200)
+                else:
+                    raise
+
+            elapsed = time.monotonic() - start
+            log(f"Sherlock: {name} -> {status} за {elapsed:.2f}с")
+            if status == 200:
+                return f"• {name}: {url}"
+        except urllib.error.HTTPError as e:
+            elapsed = time.monotonic() - start
+            log(f"Sherlock: {name} вернул код {e.code} за {elapsed:.2f}с")
+        except Exception as e:
+            elapsed = time.monotonic() - start
+            log(f"Sherlock: Ошибка при проверке {name} за {elapsed:.2f}с: {e}")
+        return None
+
+    async def _check_site_async(self, name: str, url_template: str, username: str) -> Optional[str]:
+        url = url_template.format(username=username)
+        loop = asyncio.get_running_loop()
+        # Свой пул потоков — гарантированно хватит воркеров на все сайты разом
+        return await loop.run_in_executor(_HTTP_EXECUTOR, self._check_site_sync, name, url)
+
+    async def _perform_search_async(self, username: str):
+        """Выполняет все сетевые запросы параллельно."""
+        start = time.monotonic()
+
+        tasks = [
+            self._check_site_async(name, url_template, username)
+            for name, url_template in SITES_TO_CHECK.items()
+        ]
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        found_urls = [r for r in results if isinstance(r, str)]
+
+        total = time.monotonic() - start
+        log(f"Sherlock: Поиск для @{username} завершён за {total:.2f}с, найдено {len(found_urls)}")
+
+        run_on_ui_thread(lambda: self._show_results(username, found_urls))
+
+    def _show_results(self, username: str, found_urls: list):
+        """Отображает результаты поиска пользователю."""
+        # Скрываем диалог загрузки
+        if self.progress_dialog:
+            self.progress_dialog.dismiss()
+            self.progress_dialog = None
+
+        # Получаем ID текущего пользователя, чтобы отправить сообщение в "Избранное"
+        user_config = get_user_config()
+        if not user_config:
+            log("Sherlock: Не удалось получить user_config для отправки сообщения.")
+            return
+
+        peer_id = user_config.getClientUserId()
+
+        if found_urls:
+            message_text = f"Найденные аккаунты для @{username}:\n\n" + "\n".join(found_urls)
+        else:
+            message_text = f"Не удалось найти открытые аккаунты для @{username} на проверенных сайтах."
+
+        message_params = {
+            "peer": peer_id,
+            "message": message_text
+        }
+
+        send_message(message_params)
+        log(f"Sherlock: Отправлено сообщение с результатами для @{username}.")

@@ -1,0 +1,101 @@
+__id__ = "genderlib"
+__name__ = "gender-oriented library"
+__description__ = 'отправляет "гендерно-ориентационную библиотеку" по команде .sgl. команду и вид цитаты можно настроить.'
+__icon__ = "RandomStikery324/0"
+__version__ = "1.1.0"
+__author__ = "@jaxbastard & @podyshka1"
+__min_version__ = "11.12.1"
+
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from typing import Any
+from markdown_utils import parse_markdown
+from org.telegram.tgnet import TLRPC
+from java.util import ArrayList
+from org.telegram.messenger import LocaleController
+from ui.settings import Switch, Input, Divider
+
+# Текст библиотеки, сгенерировано в PluginGRT - @PluginIDEbot
+SGL_TEXT = "*добро пожаловать в гендерно-ориентационную библиотеку!*\n\n*лесбиянка* — девка, которой нравятся девки.\n\n*пансексуал* — нравятся все гендеры без ограничений.\n\n*бисексуал* — нравится оба пола.\n\n*персона квир* — это человек, который не относит себя ни к одной из традиционных гендерных идентичностей.\n\n*полиамор* — человек с несколькими отношениями одновременно, где его партнёры об этом знают и согласны на это.\n\n*асексуал* — тот кто вовсе не испытывает влечение.\n\n*интерсексуал* — человек, рождённый с половыми признаками, которые не вписываются в стереотипы бинарной системы восприятия мужского и женского тела.\n\n*трансгендер* — это человек, рождённый с определённым биологическим полом, но ощущающий себя личностью противоположного пола, имеющий соответствующее сознание и поведение.\n\n*гей* — мужчина, которому нравятся мужчины.\n\n*натурал (гетеросексуал)* — человек, которому нравятся только люди противоположного пола.\n\n*даблсексуал* — это человек, которому неважно, какого пола будет его партнер. главное, чтобы было два партнера, при условии, что они знают об этом.\n\n*демисексуал* — человек испытывающий сексуальное влечение только после установки эмоциональной связи.\n\n*андрогинсексуал* — человек, что испытывает сексуальное влечение к андрогинам, людям, внешние черты которых  одновременно сочетают в себе и мужские и женские, а реальный пол не имеет значения.\n\n*гиносексуал* — тот, кого привлекают люди с ярко выраженными феминными чертами, как внешне, так и в чертах характера и поведении.\n\n*грейсексуал* — имеет слабое либидо, но не отказывается от секса полностью, его темперамент настолько низкий, что некоторым он кажется вовсе отсутствующим.\n\n*полисексуал* — человек, который испытывает влечение к нескольким, но не ко всем гендерам.\n\n*гай-дайк* — мужчина, которому нравятся только лесбиянки.\n\n*герл-фаг* — женщина, которой нравятся только геи.\n\n*литосексуал (литромантик)* — человек которого лишь отталкивает взаимность, или же, человек, которому нравятся те, кому он не нравится.\n\n*объектумсексуал* — испытывает влечение к неодушевлённым предметам.\n\n*сапиосексуал* — человек, которому нравится уровень знаний, или же, человек, которому может нравится любой пол, но главное, чтобы партнёр был умный.\n\n*автосексуал*  — человек, который испытывает влечение только к самому себе.\n\n*демибой* — человек, который частично идентифицирует себя как мужчину, но не полностью.\n\n*демигёрл* — человек, который частично идентифицирует себя как женщину, но не полностью.\n\n*агендер* — это человек, который не относит себя ни к одному из полов/гендеров.\n\n*бигендер* — в разные периоды идентифицирует себя то мужчиной, то женщиной, *либо*, и мужчиной, и женщиной одновременно.\n\n*гендерфлюид* — человек, который чувствует себя неоднозначно в отношении своего пола.\n\n*сколиосексуал* — испытывает влечение к небинарным и трансгендерным людям.\n\n*омнисексуал* — гендерно-осознанный пансексуал.\n\n*купиосексуал* — человек, который испытывает желание участвовать в интимных отношениях, однако не чувствует при этом никакого влечения.\n\n*фиктосексуал* — это человек, которого в основном или исключительно привлекают вымышленные персонажи.\n\n*энбиан* — небинарный человек, который испытывает влечение к другим небинарным людям.".strip()
+
+class GenderLibraryPlugin(BasePlugin):
+    """
+    Отправляет большой текст с описаниями различных гендеров и ориентаций.
+    """
+    def on_plugin_load(self):
+        self.add_on_send_message_hook()
+
+    def create_settings(self):
+        lang = LocaleController.getInstance().getCurrentLocale().getLanguage()
+        is_ru_pg = lang.startswith("ru")
+
+        s = {
+            "command": "Команда" if is_ru_pg else "Command",
+            "command_sub": "Команда для вызова библиотеки" if is_ru_pg else "Command to trigger the library",
+            "collapse": "Свернуть цитату" if is_ru_pg else "Collapse quote",
+            "collapse_sub": "Цитата будет по умолчанию свёрнута" if is_ru_pg else "The quote will be collapsed by default"
+        }
+
+        return [
+            Input(
+                key="command_pg",
+                text=s["command"],
+                subtext=s["command_sub"],
+                default=".sgl",
+                icon="input_bot1"
+            ),
+            Switch(
+                key="collapsed",
+                text=s["collapse"],
+                default=True,
+                subtext=s["collapse_sub"],
+                icon="msg_log"
+            ),
+            Divider()
+        ]
+
+    def on_send_message_hook(self, account: int, params: Any) -> HookResult:
+        if not isinstance(params.message, str):
+            return HookResult()
+
+        command_pg_var = self.get_setting("command_pg", ".sgl").strip().lower()
+        if not command_pg_var:
+            command_pg_var = ".sgl"
+
+        if params.message.strip().lower() == command_pg_var:
+            try:
+                parsed_message = parse_markdown(SGL_TEXT)
+                
+                entities = ArrayList()
+                for entity in parsed_message.entities:
+                    entities.add(entity.to_tlrpc_object())
+
+                start_offset = parsed_message.text.find('\n\n')
+                if start_offset != -1:
+                    start_offset += 2
+                    blockquote_length = len(parsed_message.text) - start_offset
+
+                    blockquote_entity = TLRPC.TL_messageEntityBlockquote()
+                    blockquote_entity.offset = start_offset
+                    blockquote_entity.length = blockquote_length
+                    blockquote_entity.collapsed = self.get_setting("collapsed", True)
+                    
+                    entities.add(blockquote_entity)
+
+                params.message = parsed_message.text
+                params.entities = entities
+
+                return HookResult(strategy=HookStrategy.MODIFY, params=params)
+            except Exception as e:
+                self.log(f"Ошибка создания цитаты: {e}")
+                params.message = SGL_TEXT
+                # На всякий случай очищаем entities, если что-то пошло не так >^_^<
+                if hasattr(params, 'entities'):
+                    params.entities.clear()
+                return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+        return HookResult()
+
+#код создан при помощи @pluginIDEbot
+#код исправлен и почищен @jaxbastard
+#помогал @podyshka1
+#более актуальную информацию предоставил @yummy1gay

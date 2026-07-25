@@ -1,0 +1,283 @@
+# Привет! 👋
+# Если ты хочешь учиться на этом коде, использовать его частично или полностью — пожалуйста, но не забывай указывать автора: @RnPlugins
+# Я не против, делай крутые штуки, развивай, улучшай — только с уважением 🙌
+# Пусть всё получится, удачи тебе в коде и не только!)
+
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from ui.settings import Header, Input, Divider
+from org.telegram.messenger import LocaleController
+from datetime import datetime
+
+__id__ = "date_timer_rn"
+__name__ = "DateTimer"
+__description__ = (
+    "Shows how much time has passed or is left until the specified date. "
+    "Commands in the settings.\n\n"
+    "Показывает, сколько прошло или осталось до указанной даты. Команды в настройках."
+)
+__version__ = "1.0.1"
+__author__ = "@RnPlugins"
+__icon__ = "RnPluginsS/6"
+__min_version__ = "11.12.0"
+
+class CountdownPlugin(BasePlugin):
+
+    def build_response(self, template: str, date_str: str, cmd: str) -> str:
+        if not date_str:
+            return self.getText("fill_date")
+        try:
+            # Разбор даты (год и время опционально)
+            parts = date_str.strip().split()
+            dmy = parts[0]
+            hms = parts[1] if len(parts) > 1 else ""
+            day, month, *rest = dmy.split(".")
+            day = int(day); month = int(month)
+            year = int(rest[0]) if rest else datetime.now().year
+
+            if hms:
+                hh, mm, *ssr = hms.split(":")
+                hour = int(hh); minute = int(mm); second = int(ssr[0]) if ssr else 0
+            else:
+                hour = minute = second = 0
+
+            now = datetime.now()
+            target_this = datetime(year, month, day, hour, minute, second)
+            target_last = datetime(year - 1, month, day, hour, minute, second)
+            target_next = datetime(year + 1, month, day, hour, minute, second)
+
+            # Выбор прошедшей и будущей даты
+            if target_this > now:
+                passed_delta = now - target_last
+                rem_delta    = target_this - now
+                fmt_date     = target_this
+            else:
+                passed_delta = now - target_this
+                rem_delta    = target_next - now
+                fmt_date     = target_next
+
+            # Форматирование дней/часов/минут/секунд по шаблону dd, HH, mm, ss
+            def fmt_custom(delta, fmt_pattern: str) -> str:
+                total = int(delta.total_seconds())
+                days, rem = divmod(total, 86400)
+                hours, rem = divmod(rem, 3600)
+                minutes, seconds = divmod(rem, 60)
+                out = fmt_pattern
+                # заменяем только если в шаблоне есть ключи
+                out = out.replace("dd", f"{days:02d}")
+                out = out.replace("HH", f"{hours:02d}")
+                out = out.replace("mm", f"{minutes:02d}")
+                out = out.replace("ss", f"{seconds:02d}")
+                return out
+
+            # Стандартный формат {+}, {++}, {-}, {--}
+            def fmt_default(delta):
+                s = int(delta.total_seconds())
+                if s >= 86400:
+                    return f"{s // 86400} д.", str(s // 86400)
+                if s >= 3600:
+                    h = s // 3600; m = (s % 3600) // 60
+                    return f"{h} ч. {m} мин.", str(h)
+                if s >= 60:
+                    m = s // 60; sec = s % 60
+                    return f"{m} мин. {sec} сек.", str(m)
+                return f"{s} сек.", str(s)
+
+            pt, pp = fmt_default(passed_delta)
+            rt, rp = fmt_default(rem_delta)
+
+            import re
+            out = template
+
+            # 1) Кастомные подстановки только когда в фигурных скобках есть паттерн
+            out = re.sub(
+                r"{\+\+([^}]+)}",
+                lambda m: fmt_custom(passed_delta, m.group(1)),
+                out
+            )
+            out = re.sub(
+                r"{--([^}]+)}",
+                lambda m: fmt_custom(rem_delta,    m.group(1)),
+                out
+            )
+
+            # 2) Обычные переменные без паттерна
+            for key, val in {
+                "{+}": pt, "{++}": pp,
+                "{-}": rt, "{--}": rp
+            }.items():
+                out = out.replace(key, val)
+
+            # 3) Форматирование даты/времени {#...}
+            def repl_hash(m):
+                fmt = m.group(1) or "dd.MM.yyyy HH:mm:ss"
+                py = (fmt.replace("dd","%d")
+                         .replace("MM","%m")
+                         .replace("yyyy","%Y")
+                         .replace("yy","%y")
+                         .replace("HH","%H")
+                         .replace("mm","%M")
+                         .replace("ss","%S"))
+                return fmt_date.strftime(py)
+
+            out = re.sub(r"{#([^}]*)}", repl_hash, out)
+
+            # 4) Команда {:modifier}
+            def repl_cmd(m):
+                mod = (m.group(1) or "").lower()
+                if mod == "upper": return cmd.upper()
+                if mod == "lower": return cmd.lower()
+                if mod == "title": return cmd.title()
+                return cmd
+
+            out = re.sub(r"{:([^}]*)}", repl_cmd, out)
+
+            return out
+
+        except Exception:
+            return self.getText("invalid_format")
+
+    def create_settings(self):
+        lang = LocaleController.getInstance().getCurrentLocale().getLanguage()
+        lang_key = "ru" if lang.startswith("ru") else "en"
+        ru = lang_key == "ru"
+        s = {
+            "ru": {
+                "preview": "Превью ответа",
+                "settings_template": "Шаблон сообщения",
+                "settings_templateh": "Настройка сообщения",
+                "template_desc": (
+                    "Переменные:\n"
+                    "  {+}   – сколько прошло от последней даты (с единицами),\n"
+                    "  {++}  – сколько прошло (только число, без единиц),\n"
+                    "  {-}   – сколько осталось до следующей даты (с единицами),\n"
+                    "  {--}  – сколько осталось (только число, без единиц),\n"
+                    "  {#pattern} – дата/время по Java-шаблону (dd, MM, yyyy, HH, mm, ss),\n"
+                    "  {:modifier} – команда плагина (upper, lower, title)\n\n"
+                    "Java-шаблоны для {#pattern}, {++pattern}, {--pattern}:\n"
+                    "  dd   – день (01–31),\n"
+                    "  MM   – месяц (01–12),\n"
+                    "  yyyy – год (четыре цифры),\n"
+                    "  yy   – год (две цифры),\n"
+                    "  HH   – часы 00–23,\n"
+                    "  mm   – минуты 00–59,\n"
+                    "  ss   – секунды 00–59\n\n"
+                    "Подстановка:\n"
+                    "  {++HH:mm:ss} – часы:минуты:секунды прошедшего,\n"
+                    "  {--dd HH:mm} – дни и часы:минуты оставшегося\n\n"
+                ),
+                "settings_date": "Дата",
+                "date_desc": "Формат: ДД.MM[.ГГГГ][ ЧЧ:ММ[:СС]]",
+                "settings_command": "Команда вызова",
+                "command_desc": "Начало команды (.д)",
+                "fill_date": "Пожалуйста, заполните дату в настройках плагина.",
+                "invalid_format": "Неверный формат даты. Используйте ДД.MM[.ГГГГ][ ЧЧ:ММ:СС]",
+                "guide": (
+                    ".д — показать отчёт по сохранённой дате\n"
+                    ".д25.02 — разовый отчёт до 25.02\n"
+                    ".д25.02 Привет {-} — разовый шаблон\n"
+                    ".д_date 01.09.2025 10:30:00 — сохранить дату\n"
+                    ".д_text До {#dd.MM} осталось {--} — сохранить шаблон"
+                ),
+                "thanks": "Создано и обновляется благодаря @RnPlugins"
+            },
+            "en": {
+                "preview": "Preview response",
+                "settings_template": "Message template",
+                "settings_templateh": "Template setting",
+                "template_desc": (
+                    "Variables:\n"
+                    "  {+}   – time passed from the last date (with units),\n"
+                    "  {++}  – time passed (number only, no units),\n"
+                    "  {-}   – time remaining until next date (with units),\n"
+                    "  {--}  – time remaining (number only, no units),\n"
+                    "  {#pattern} – date/time using Java pattern (dd, MM, yyyy, HH, mm, ss),\n"
+                    "  {:modifier} – plugin command (upper, lower, title)\n\n"
+                    "Java patterns for {#pattern}, {++pattern}, {--pattern}:\n"
+                    "  dd   – day (01–31),\n"
+                    "  MM   – month (01–12),\n"
+                    "  yyyy – year (four digits),\n"
+                    "  yy   – year (two digits),\n"
+                    "  HH   – hours 00–23,\n"
+                    "  mm   – minutes 00–59,\n"
+                    "  ss   – seconds 00–59\n\n"
+                    "Examples:\n"
+                    "  {++HH:mm:ss} – hours:minutes:seconds passed,\n"
+                    "  {--dd HH:mm} – days and hours:minutes remaining\n\n"
+                ),
+                "settings_date": "Date",
+                "date_desc": "Format: DD.MM[.YYYY][ HH:MM[:SS]]",
+                "settings_command": "Trigger command",
+                "command_desc": "Command prefix (.d)",
+                "fill_date": "Please set the date in plugin settings.",
+                "invalid_format": "Invalid format. Use DD.MM[.YYYY][ HH:MM:SS]",
+                "guide": (
+                    ".d — show report for saved date\n"
+                    ".d25.02 — one-time report until 25.02\n"
+                    ".d25.02 Hi {-} — custom template one-time\n"
+                    ".d_date 01.09.2025 10:30:00 — save date\n"
+                    ".d_text Until {#} is {--} — save template"
+                ),
+                "thanks": "Created and maintained by @RnPlugins"
+            }
+        }[lang_key]
+
+        cmd = self.get_setting("command", ".д" if ru else ".d")
+        tpl = self.get_setting("template", "До {#dd.MM} осталось {--dd дней HH часа mm минут ss секунд}, а с предыдущего прошло {++dd дней HH часа mm минут ss секунд}" if ru else "{--dd days HH hours mm minutes ss seconds} remain until {#dd.MM}, and {++dd days HH hours mm minutes ss seconds} have passed since the last occurrence")
+        date_str = self.get_setting("date", "1.1").strip()
+        preview = self.build_response(tpl, date_str, cmd)
+
+        return [
+            Divider(preview),
+            Header(text=s["settings_templateh"]),
+            Input(key="template", text=s["settings_template"], default="До {#dd.MM} осталось {--dd дней HH часа mm минут ss секунд}, а с предыдущего прошло {++dd дней HH часа mm минут ss секунд}" if ru else "{--dd days HH hours mm minutes ss seconds} remain until {#dd.MM}, and {++dd days HH hours mm minutes ss seconds} have passed since the last occurrence", subtext=s["template_desc"], icon="msg_photo_text2"),
+            Input(key="date", text=s["settings_date"], default="1.1", subtext=s["date_desc"], icon="msg_calendar2"),
+            Divider(),
+            Input(key="command", text=s["settings_command"], default=""+cmd, subtext=s["command_desc"], icon="input_bot1"),
+            Divider(s["guide"].replace(".д", cmd).replace(".d", cmd)),
+            Divider(s["thanks"])
+        ]
+
+    def on_plugin_load(self):
+        self.add_on_send_message_hook()
+
+    def on_send_message_hook(self, account, params):
+        lang = LocaleController.getInstance().getCurrentLocale().getLanguage()
+        ru = lang.startswith("ru")
+        msg = getattr(params, "message", "")
+        tpl = self.get_setting("template", "До {#dd.MM} осталось {--dd дней HH часа mm минут ss секунд}, а с предыдущего прошло {++dd дней HH часа mm минут ss секунд}" if ru else "{--dd days HH hours mm minutes ss seconds} remain until {#dd.MM}, and {++dd days HH hours mm minutes ss seconds} have passed since the last occurrence")
+        date0 = self.get_setting("date", "1.1").strip()
+        cmd = self.get_setting("command", ".д" if ru else ".d").strip()
+
+        parts = msg.split(maxsplit=1)
+        cmd0 = parts[0]
+        body = parts[1] if len(parts) > 1 else ""
+
+        if cmd0 in (f"{cmd}_date", f"{cmd}_дата"):
+            self.set_setting("date", body)
+            return HookResult(strategy=HookStrategy.MODIFY, messages=[f"{self.getText('settings_date')} → {body}"])
+
+        if cmd0 in (f"{cmd}_text", f"{cmd}_текст"):
+            self.set_setting("template", body)
+            return HookResult(strategy=HookStrategy.MODIFY, messages=[f"{self.getText('settings_template')} → {body}"])
+
+        if cmd0.startswith(cmd) and len(cmd0) > len(cmd):
+            date_call = cmd0[len(cmd):]
+            tpl_call = body or tpl
+            resp = self.build_response(tpl_call, date_call, cmd)
+            params.message = resp
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+        if msg.strip() == cmd:
+            resp = self.build_response(tpl, date0, cmd)
+            params.message = resp
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+        return HookResult()
+
+    def on_plugin_unload(self):
+        pass
+
+# Привет! 👋
+# Если ты хочешь учиться на этом коде, использовать его частично или полностью — пожалуйста, но не забывай указывать автора: @RnPlugins
+# Я не против, делай крутые штуки, развивай, улучшай — только с уважением 🙌
+# Пусть всё получится, удачи тебе в коде и не только!)

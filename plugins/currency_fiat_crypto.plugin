@@ -1,0 +1,2203 @@
+""".
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠰⣾⣿⣿⣷⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⣿⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⣿⡇⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⡠⠟⠓⠒⠲⢤⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡠⠚⠁⠀⠀⠀⠀⡀⠀⠙⣆⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡴⠁⠀⠈⠀⠀⠀⠀⠀⠀⠀⠘⢆⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢰⠁⠀⠀⠀⠀⠀⠀⠀⢀⠀⠀⠠⠈⣆⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡎⠀⠀⠀⠀⠀⠀⠀⠀⠈⠀⠀⠀⠀⡈⢣⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢰⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠁⠀⠳⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⡎⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠠⠀⠹⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣠⣴⣶⣶⣶⣦⣤⣴⠁⠀⠂⠀⠀⠀⠀⠀⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠹⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⣼⣿⣿⣿⣿⣿⣿⣿⠃⠀⠄⠀⠀⠀⠀⠀⢀⠀⠀⠀⠀⠀⠠⠄⠀⢀⣵⣶⣶⣷⣶⣶⣦⣤⣤⡀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⢠⣿⣿⣿⣿⣿⣿⡿⢃⠀⢀⣠⣤⣶⣶⣶⣤⣤⣀⠀⠀⠀⠀⠀⠀⠀⢻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠈⠻⣿⣿⣿⣿⠋⠀⠠⢺⣿⣿⠟⣿⣿⣿⣿⣿⣿⣷⣦⡀⠀⠀⠀⠀⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⣾⣿⣿⣿⣃⣀⣴⣏⣼⣿⡟⠀⢿⣍⣛⣿⣿⣿⣿⣿⣿⣦⠀⠀⠠⢠⣿⣿⣿⣿⣿⣿⣿⣿⣿⡧⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⢾⣿⣿⠁⠙⣻⣿⣿⣿⣿⣄⡀⠸⣿⣿⣿⣿⣏⢻⣿⣿⣿⣷⡀⠀⠀⠭⣿⣿⣿⣿⣿⣿⣿⣿⡄⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⣿⣿⠀⡰⣿⣿⠉⠙⢛⣿⣿⡄⠈⠙⠻⣿⣿⣥⣿⣷⣼⣿⣷⠀⠀⢸⠹⣿⣿⣿⣿⣿⣿⣿⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣻⣿⠀⡇⣿⣿⠀⠀⢸⣿⣿⠃⠀⠀⠀⠀⠀⢠⣿⣿⣿⢸⣿⣇⠀⡜⢶⣿⣿⣿⣿⣿⣿⠏⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⡀⢇⣿⣿⡆⠀⠀⠛⠋⠨⠀⠀⠀⠀⠀⠈⠿⠿⢸⣼⣿⣿⠀⠀⣾⣿⣿⣿⣿⣿⡇⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⣽⣷⡌⠻⠻⣷⡀⠀⠀⠒⠠⠤⠄⠐⠀⠀⠀⠀⣠⣿⣿⣿⡏⠀⢀⣷⣿⣿⣿⣿⡟⠁⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠢⣀⠈⠙⠓⠢⠤⢄⣀⣀⠤⠤⠔⠚⢋⣼⠟⠁⠟⣀⡴⠋⠈⢿⣿⣿⣿⠁⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠙⠲⠤⣤⣄⣀⣀⣀⠀⠀⢀⣀⣀⣠⣤⠴⠚⠉⠀⠀⠀⢠⣽⡿⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠉⠉⠉⠉⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠉⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
+"""
+
+#Мой канал с форками https://t.me/extera_chan (V(=^･ω･^=)v)
+
+import gc
+import json
+import requests
+import re
+import time
+import threading
+import os
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from typing import Any, Dict, List, Optional, Tuple
+from requests.adapters import HTTPAdapter
+from requests.utils import quote
+from decimal import Decimal, ROUND_DOWN, InvalidOperation, getcontext
+from ui.settings import Header, Input, Divider, Switch, Text
+from base_plugin import BasePlugin, HookResult, HookStrategy, MenuItemData, MenuItemType
+
+try:
+    import android_utils as _android_utils
+except Exception:
+    _android_utils = None
+
+try:
+    from ui.bulletin import BulletinHelper
+    from client_utils import get_last_fragment
+except Exception:
+    BulletinHelper = None
+    get_last_fragment = None
+
+try:
+    from file_utils import get_plugins_dir, ensure_dir_exists, write_file, read_file, delete_file
+except Exception:
+    get_plugins_dir = None
+    ensure_dir_exists = None
+    write_file = None
+    read_file = None
+    delete_file = None
+
+from org.telegram.tgnet import TLRPC
+from java.util import Locale, ArrayList
+from markdown_utils import parse_markdown
+
+try:
+    from android.os import Environment as _AndroidEnvironment
+except Exception:
+    _AndroidEnvironment = None
+
+try:
+    from android_utils import run_on_ui_thread
+except Exception:
+    run_on_ui_thread = None
+
+getcontext().prec = 38
+
+_INT64_MAX = Decimal('9223372036854775807')
+SIGNED_INT64_MAX = _INT64_MAX
+DIV_ZERO_SENTINEL = "__DIVIDE_BY_ZERO__"
+MULTI_CURRENCY_MULDIV_SENTINEL = "__MULTI_CURRENCY_MULDIV__"
+
+__id__ = "currency_fiat_crypto"
+__name__ = "Converter 💱"
+__description__ = (
+    "Конвертирует фиат, криптовалюту, stars\nВыбор нескольких провайдеров (Binance, Bybit, OKX)"
+)
+__author__ = "@razor_GD"
+__app_version__ = ">=11.9.0"
+__version__ = "3.3.7"
+__icon__ = "Razor_icon/16"
+
+UA = f"exteraGram-CurrencyConverter-v{__version__}"
+
+STAR_PRICE_USD = Decimal("0.015066488704")
+STAR_CODE = "STAR"
+
+ORIGINAL_CRYPTO_CODES = frozenset({"USDT", "BTC", "ETH", "TON", "SOL"})
+
+BINANCE_PRICE = "https://api.binance.com/api/v3/ticker/price?symbol={}"
+BINANCE_PRICE_BATCH = "https://api.binance.com/api/v3/ticker/price?symbols={}"
+BYBIT_V5_SPOT = "https://api.bybit.com/v5/market/tickers?category=spot&symbol={}"
+BYBIT_V5_SPOT_ALL = "https://api.bybit.com/v5/market/tickers?category=spot"
+OKX_PRICE = "https://www.okx.com/api/v5/market/ticker?instId={}"
+OKX_PRICE_BATCH = "https://www.okx.com/api/v5/market/tickers?instId={}"
+FIAT_API_PRIMARY = "https://open.er-api.com/v6/latest/{}"
+FIAT_API_SECONDARY = "https://api.frankfurter.app/latest?from={}"
+FIAT_API_TERTIARY = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{}.json"
+FIAT_API_FALLBACK = "https://api.exchangerate.host/latest?base={}"
+
+FLAGS = {
+    "AED": "🇦🇪", "AFN": "🇦🇫", "ALL": "🇦🇱", "AMD": "🇦🇲", "ANG": "🇧🇶", "AOA": "🇦🇴", "ARS": "🇦🇷",
+    "AUD": "🇦🇺", "AWG": "🇦🇼", "AZN": "🇦🇿", "BAM": "🇧🇦", "BBD": "🇧🇧", "BDT": "🇧🇩", "BGN": "🇧🇬",
+    "BHD": "🇧🇭", "BIF": "🇧🇮", "BMD": "🇧🇲", "BND": "🇧🇳", "BOB": "🇧🇴", "BRL": "🇧🇷", "BSD": "🇧🇸",
+    "BTN": "🇧🇹", "BWP": "🇧🇼", "BYN": "🇧🇾", "BZD": "🇧🇿", "CAD": "🇨🇦", "CDF": "🇨🇩", "CHF": "🇨🇭",
+    "CLP": "🇨🇱", "CNY": "🇨🇳", "COP": "🇨🇴", "CRC": "🇨🇷", "CUP": "🇨🇺", "CVE": "🇨🇻",
+    "CZK": "🇨🇿", "DJF": "🇩🇯", "DKK": "🇩🇰", "DOP": "🇩🇴", "DZD": "🇩🇿", "EGP": "🇪🇬", "ERN": "🇪🇷",
+    "ETB": "🇪🇹", "EUR": "🇪🇺", "FJD": "🇫🇯", "FKP": "🇫🇰", "FOK": "🇫🇴", "GBP": "🇬🇧", "GEL": "🇬🇪",
+    "GHS": "🇬🇭", "GIP": "🇬🇮", "GMD": "🇬🇲", "GNF": "🇬🇳", "GTQ": "🇬🇹", "GYD": "🇬🇾", "HKD": "🇭🇰",
+    "HNL": "🇭🇳", "HRK": "🇭🇷", "HTG": "🇭🇹", "HUF": "🇭🇺", "IDR": "🇮🇩", "ILS": "🇮🇱", "INR": "🇮🇳",
+    "IQD": "🇮🇶", "IRR": "🇮🇷", "ISK": "🇮🇸", "JMD": "🇯🇲", "JOD": "🇯🇴", "JPY": "🇯🇵", "KES": "🇰🇪",
+    "KGS": "🇰🇬", "KHR": "🇰🇭", "KMF": "🇰🇲", "KRW": "🇰🇷", "KWD": "🇰🇼", "KYD": "🇰🇾", "KZT": "🇰🇿",
+    "LAK": "🇱🇦", "LBP": "🇱🇧", "LKR": "🇱🇰", "LRD": "🇱🇷", "LSL": "🇱🇸", "LYD": "🇱🇾", "MAD": "🇲🇦",
+    "MDL": "🇲🇩", "MGA": "🇲🇬", "MKD": "🇲🇰", "MMK": "🇲🇲", "MNT": "🇲🇳", "MOP": "🇲🇴", "MRU": "🇲🇷",
+    "MUR": "🇲🇺", "MVR": "🇲🇻", "MWK": "🇲🇼", "MXN": "🇲🇽", "MYR": "🇲🇾", "MZN": "🇲🇿", "NAD": "🇳🇦",
+    "NGN": "🇳🇬", "NIO": "🇳🇮", "NOK": "🇳🇴", "NPR": "🇳🇵", "NZD": "🇳🇿", "OMR": "🇴🇲", "PAB": "🇵🇦",
+    "PEN": "🇵🇪", "PGK": "🇵🇬", "PHP": "🇵🇭", "PKR": "🇵🇰", "PLN": "🇵🇱", "PYG": "🇵🇾", "QAR": "🇶🇦",
+    "RON": "🇷🇴", "RSD": "🇷🇸", "RUB": "🇷🇺", "RWF": "🇷🇼", "SAR": "🇸🇦", "SBD": "🇸🇧", "SCR": "🇸🇨",
+    "SDG": "🇸🇩", "SEK": "🇸🇪", "SGD": "🇸🇬", "SHP": "🇸🇭", "SLL": "🇸🇱", "SOS": "🇸🇴", "SRD": "🇸🇷",
+    "STN": "🇸🇹", "SYP": "🇸🇾", "SZL": "🇸🇿", "THB": "🇹🇭", "TJS": "🇹🇯", "TMT": "🇹🇲", "TND": "🇹🇳",
+    "TOP": "🇹🇴", "TRY": "🇹🇷", "TTD": "🇹🇹", "TVD": "🇹🇻", "TWD": "🇹🇼", "TZS": "🇹🇿", "UAH": "🇺🇦",
+    "UGX": "🇺🇬", "USD": "🇺🇸", "UYU": "🇺🇾", "UZS": "🇺🇿", "VES": "🇻🇪", "VND": "🇻🇳", "VUV": "🇻🇺",
+    "WST": "🇼🇸", "XAF": "🇨🇲", "XCD": "🇩🇲", "XOF": "🇸🇳", "XPF": "🇵🇫", "YER": "🇾🇪", "ZAR": "🇿🇦",
+    "ZMW": "🇿🇲", "ZWL": "🇿🇼"
+}
+
+_SORTED_FLAGS = sorted(FLAGS.items(), key=lambda x: x[0])
+
+CURRENCY_SYMBOLS = {
+    "EUR": "€", "USD": "$", "BYN": "Br", "UAH": "₴",
+    "RUB": "₽", "KZT": "₸", "JPY": "¥"
+}
+
+_ORIGINAL_FIAT_DYNAMIC = frozenset([
+    k for k in FLAGS.keys()
+    if isinstance(k, str) and len(k) == 3 and k.isalpha()
+    and k.upper() not in ORIGINAL_CRYPTO_CODES and k.upper() != STAR_CODE
+])
+ORIGINAL_FIAT_CODES = _ORIGINAL_FIAT_DYNAMIC
+
+DEFAULT_BASE_ORDER = ["EUR", "USD", "BYN", "UAH", "RUB", "KZT"]
+_other_fiats = [c for c in sorted(list(ORIGINAL_FIAT_CODES)) if c not in DEFAULT_BASE_ORDER]
+DEFAULT_FIAT_LIST = ",".join(DEFAULT_BASE_ORDER + _other_fiats)
+
+DEFAULT_CRYPTO_ORDER = ["TON", "BTC", "ETH", "SOL"]
+REMOVE_DEFAULT_CRYPTO = {"USDT"}
+other_cryptos_default = sorted(list(ORIGINAL_CRYPTO_CODES - set(DEFAULT_CRYPTO_ORDER) - REMOVE_DEFAULT_CRYPTO))
+DEFAULT_CRYPTO_LIST = ",".join(DEFAULT_CRYPTO_ORDER + other_cryptos_default)
+
+FIAT_LIMIT = 80
+MAX_CRYPTO_TARGETS = 5
+MAX_BATCH_FETCH = 85
+MAX_PRICES_SIZE = 85
+MAX_CONVERSION_AMOUNT = Decimal('9223372036854775807')
+
+CACHE_TTL = 60
+FIAT_CACHE_TTL = 300
+PRELOAD_INTERVAL = 60
+DB_SAVE_MIN_INTERVAL = 120
+PRELOAD_CRYPTOS = ["BTC", "ETH", "USDT", "TON", "SOL"]
+
+FIAT_CODES = set(ORIGINAL_FIAT_CODES)
+CRYPTO_CODES = set(ORIGINAL_CRYPTO_CODES)
+FIAT_CODES_LIST: List[str] = [c.strip().upper() for c in DEFAULT_FIAT_LIST.split(",") if c.strip()]
+CRYPTO_CODES_LIST: List[str] = DEFAULT_CRYPTO_ORDER + other_cryptos_default
+
+FLAG_TO_CODE = {v: k for k, v in FLAGS.items()}
+
+ALIASES = {
+    "usd": "USD", "\( ": "USD", "us \)": "USD", "dollar": "USD", "доллар": "USD", "доллары": "USD", "доллара": "USD", "долларов": "USD", "бакс": "USD", "бакса": "USD", "баксов": "USD", "$": "USD",
+    "eur": "EUR", "€": "EUR", "евро": "EUR",
+    "uah": "UAH", "uan": "UAH", "₴": "UAH", "грн": "UAH", "грн.": "UAH", "гривна": "UAH", "гривны": "UAH", "гривен": "UAH", "гривня": "UAH", "гривни": "UAH", "гривень": "UAH", "гривина": "UAH",
+    "rub": "RUB", "rur": "RUB", "rubles": "RUB", "₽": "RUB", "руб": "RUB", "руб.": "RUB", "рубль": "RUB", "рубля": "RUB", "рублей": "RUB", "рубли": "RUB", "рублях": "RUB", "рублем": "RUB", "рублями": "RUB",
+    "byn": "BYN", "br": "BYN", "белруб": "BYN", "белорусский рубль": "BYN", "белорусские рубли": "BYN", "белорусских рублей": "BYN",
+    "бун": "BYN", "буна": "BYN", "буны": "BYN", "бунов": "BYN", "бунами": "BYN", "бунах": "BYN",
+    "kzt": "KZT", "₸": "KZT", "тенге": "KZT", "тенге.": "KZT", "тенг": "KZT",
+    "gbp": "GBP", "£": "GBP", "фунт": "GBP", "фунта": "GBP", "фунтов": "GBP", "фунты": "GBP", "pound": "GBP", "pounds": "GBP",
+    "chf": "CHF", "франк": "CHF", "франка": "CHF", "франков": "CHF", "франки": "CHF", "franc": "CHF", "francs": "CHF",
+    "cad": "CAD", "канадский доллар": "CAD", "канадские доллары": "CAD", "канадских долларов": "CAD",
+    "aud": "AUD", "австралийский доллар": "AUD", "австралийские доллары": "AUD", "австралийских долларов": "AUD",
+    "cny": "CNY", "¥": "CNY", "юань": "CNY", "юаня": "CNY", "юаней": "CNY", "юани": "CNY", "yuan": "CNY",
+    "jpy": "JPY", "иена": "JPY", "иены": "JPY", "иен": "JPY", "yen": "JPY",
+    "sek": "SEK", "шведская крона": "SEK", "шведские кроны": "SEK", "шведских крон": "SEK",
+    "nok": "NOK", "норвежская крона": "NOK", "норвежские кроны": "NOK", "норвежских крон": "NOK",
+    "dkk": "DKK", "датская крона": "DKK", "датские кроны": "DKK", "датских крон": "DKK",
+    "pln": "PLN", "zł": "PLN", "злотый": "PLN", "злотого": "PLN", "злотых": "PLN", "злотые": "PLN", "злотом": "PLN", "злотыми": "PLN",
+    "myr": "MYR", "малайзийский ринггит": "MYR", "малайзийские ринггиты": "MYR", "малайзийских ринггитов": "MYR",
+    "idr": "IDR", "рупия индонезии": "IDR", "индонезийская рупия": "IDR", "индонезийские рупии": "IDR", "индонезийских рупий": "IDR",
+    "php": "PHP", "₱": "PHP", "филиппинское песо": "PHP", "филиппинские песо": "PHP", "филиппинских песо": "PHP",
+    "inr": "INR", "₹": "INR", "рупия": "INR", "рупии": "INR", "рупий": "INR", "индийская рупия": "INR", "индийские рупии": "INR", "индийских рупий": "INR",
+    "thb": "THB", "бат": "THB", "бата": "THB", "батов": "THB", "баты": "THB", "тайский бат": "THB",
+    "vnd": "VND", "донг": "VND", "донга": "VND", "донгов": "VND", "донги": "VND", "вьетнамский донг": "VND",
+    "try": "TRY", "₺": "TRY", "лира": "TRY", "лиры": "TRY", "лир": "TRY", "турецкая лира": "TRY", "турецкие лиры": "TRY", "турецких лир": "TRY",
+    "brl": "BRL", "r$": "BRL", "реал": "BRL", "реала": "BRL", "реалов": "BRL", "реалы": "BRL", "бразильский реал": "BRL",
+    "mxn": "MXN", "мексиканское песо": "MXN", "мексиканские песо": "MXN", "мексиканских песо": "MXN",
+    "ars": "ARS", "аргентинское песо": "ARS", "аргентинские песо": "ARS", "аргентинских песо": "ARS",
+    "clp": "CLP", "чилийское песо": "CLP", "чилийские песо": "CLP", "чилийских песо": "CLP",
+    "cop": "COP", "колумбийское песо": "COP", "колумбийские песо": "COP", "колумбийских песо": "COP",
+    "pen": "PEN", "соль": "PEN", "соли": "PEN", "солей": "PEN", "перуанский соль": "PEN", "перуанские соли": "PEN", "перуанских солей": "PEN",
+    "ron": "RON", "лей": "RON", "лея": "RON", "леев": "RON", "румынский лей": "RON", "румынские леи": "RON", "румынских леев": "RON",
+    "czk": "CZK", "чешская крона": "CZK", "чешские кроны": "CZK", "чешских крон": "CZK",
+    "huf": "HUF", "форинт": "HUF", "форинта": "HUF", "форинтов": "HUF", "форинты": "HUF", "венгерский форинт": "HUF", "венгерские форинты": "HUF",
+    "ils": "ILS", "₪": "ILS", "шекель": "ILS", "шекеля": "ILS", "шекелей": "ILS", "новый шекель": "ILS",
+    "sar": "SAR", "риал": "SAR", "риала": "SAR", "риалов": "SAR", "саудовский риал": "SAR",
+    "aed": "AED", "дирхам": "AED", "дирхама": "AED", "дирхамов": "AED", "дирхамы": "AED", "объединённых арабских эмиратов дирхам": "AED",
+    "qar": "QAR", "катарский риал": "QAR", "катарские риалы": "QAR", "катарских риалов": "QAR",
+    "kwd": "KWD", "кувейтский динар": "KWD", "кувейтские динары": "KWD", "кувейтских динаров": "KWD",
+    "omr": "OMR", "оманский риал": "OMR", "оманские риалы": "OMR", "оманских риалов": "OMR",
+    "bhd": "BHD", "бахрейнский динар": "BHD", "бахрейнские динары": "BHD", "бахрейнских динаров": "BHD",
+    "jod": "JOD", "иорданский динар": "JOD", "иорданские динары": "JOD", "иорданских динаров": "JOD",
+    "iqd": "IQD", "иракский динар": "IQD", "иракские динары": "IQD", "иракских динаров": "IQD",
+    "dzd": "DZD", "алжирский динар": "DZD", "алжирские динары": "DZD", "алжирских динаров": "DZD",
+    "egp": "EGP", "египетский фунт": "EGP", "египетские фунты": "EGP", "египетских фунтов": "EGP",
+    "mad": "MAD", "марокканский дирхам": "MAD", "марокканские дирхамы": "MAD", "марокканских дирхамов": "MAD",
+    "ngn": "NGN", "найра": "NGN", "найры": "NGN", "найр": "NGN", "нигерийская найра": "NGN",
+    "zar": "ZAR", "ранд": "ZAR", "ранда": "ZAR", "рандов": "ZAR", "южноафриканский ранд": "ZAR",
+    "kes": "KES", "кенийский шиллинг": "KES", "кенийские шиллинги": "KES", "кенийских шиллингов": "KES",
+    "ugx": "UGX", "угандийский шиллинг": "UGX", "угандийские шиллинги": "UGX", "угандийских шиллингов": "UGX",
+    "tzs": "TZS", "танзанийский шиллинг": "TZS", "танзанийские шиллинги": "TZS", "танзанийских шиллингов": "TZS",
+    "rwf": "RWF", "франк руанды": "RWF", "франков руанды": "RWF", "руандийский франк": "RWF", "руандийские франки": "RWF",
+    "ghs": "GHS", "ганский седи": "GHS", "ганские седи": "GHS", "ганских седи": "GHS",
+    "nzd": "NZD", "новозеландский доллар": "NZD", "новозеландские доллары": "NZD", "новозеландских долларов": "NZD",
+    "sgd": "SGD", "сингапурский доллар": "SGD", "сингапурские доллары": "SGD", "сингапурских долларов": "SGD",
+    "hkd": "HKD", "гонконгский доллар": "HKD", "гонконгские доллары": "HKD", "гонконгских долларов": "HKD",
+    "twd": "TWD", "новый тайваньский доллар": "TWD", "новые тайваньские доллары": "TWD", "новых тайваньских долларов": "TWD",
+    "krw": "KRW", "вона": "KRW", "воны": "KRW", "вон": "KRW", "южнокорейская вона": "KRW", "южнокорейские воны": "KRW",
+    "npr": "NPR", "непальская рупия": "NPR", "непальские рупии": "NPR", "непальских рупий": "NPR",
+    "pkr": "PKR", "пакистанская рупия": "PKR", "пакистанские рупии": "PKR", "пакистанских рупий": "PKR",
+    "bdt": "BDT", "така": "BDT", "так": "BDT", "бангладешская така": "BDT",
+    "lkr": "LKR", "шри-ланкийская рупия": "LKR", "шри-ланкийские рупии": "LKR", "шри-ланкийских рупий": "LKR",
+    "mmk": "MMK", "кьят": "MMK", "кьята": "MMK", "кьятов": "MMK", "мианмарский кьят": "MMK",
+    "mop": "MOP", "патака": "MOP", "патак": "MOP", "маканезская патака": "MOP",
+    "mvr": "MVR", "руфия": "MVR", "руфии": "MVR", "руфий": "MVR", "мальдивская руфия": "MVR",
+    "mga": "MGA", "ариари": "MGA", "малагасийский ариари": "MGA",
+    "mzn": "MZN", "метикал": "MZN", "метикала": "MZN", "метикалов": "MZN", "мозамбикский метикал": "MZN",
+    "etb": "ETB", "быр": "ETB", "быра": "ETB", "быров": "ETB", "эфиопский быр": "ETB",
+    "xaf": "XAF", "центральноафриканский франк": "XAF", "центральноафриканские франки": "XAF",
+    "xof": "XOF", "западноафриканский франк": "XOF", "западноафриканские франки": "XOF",
+    "xpf": "XPF", "франк кфп": "XPF", "франки кфп": "XPF",
+    "xcd": "XCD", "восточно-карибский доллар": "XCD", "восточно-карибские доллары": "XCD",
+    "bsd": "BSD", "багамский доллар": "BSD", "багамские доллары": "BSD",
+    "bbd": "BBD", "барбадосский доллар": "BBD", "барбадосские доллары": "BBD",
+    "bmd": "BMD", "бермудский доллар": "BMD", "бермудские доллары": "BMD",
+    "bzd": "BZD", "белизский доллар": "BZD", "белизские доллары": "BZD",
+    "jmd": "JMD", "ямайский доллар": "JMD", "ямайские доллары": "JMD",
+    "ttd": "TTD", "доллар тринидада и тобаго": "TTD",
+    "uyu": "UYU", "уругвайское песо": "UYU",
+    "pyg": "PYG", "гуарани": "PYG",
+    "bob": "BOB", "боливиано": "BOB",
+    "ves": "VES", "венесуэльский боливар": "VES",
+    "crc": "CRC", "костариканский колон": "CRC",
+    "gtq": "GTQ", "кетсаль": "GTQ", "кетцаль": "GTQ", "гватемальский кетсаль": "GTQ",
+    "hnl": "HNL", "лемпира": "HNL", "лемпиры": "HNL",
+    "nio": "NIO", "кордоба": "NIO", "кордобы": "NIO", "кордоб": "NIO", "никарагуанская кордоба": "NIO",
+    "dop": "DOP", "доминиканское песо": "DOP",
+    "cup": "CUP", "кубинское песо": "CUP",
+    "rsd": "RSD", "сербский динар": "RSD",
+    "mkd": "MKD", "денар": "MKD", "денара": "MKD", "денаров": "MKD",
+    "all": "ALL", "лек": "ALL", "лека": "ALL", "леков": "ALL",
+    "bam": "BAM", "конвертируемая марка": "BAM",
+    "gel": "GEL", "лари": "GEL", "грузинский лари": "GEL",
+    "amd": "AMD", "драм": "AMD", "драма": "AMD", "драмов": "AMD",
+    "azn": "AZN", "манат": "AZN", "маната": "AZN", "манатов": "AZN",
+    "tjs": "TJS", "сомони": "TJS",
+    "uzs": "UZS", "сум": "UZS", "сума": "UZS", "сумов": "UZS", "узбекский сум": "UZS",
+    "kgs": "KGS", "сом": "KGS", "сома": "KGS", "сомов": "KGS", "киргизский сом": "KGS",
+    "tmt": "TMT", "туркменский манат": "TMT",
+    "afn": "AFN", "афгани": "AFN",
+    "irr": "IRR", "иранский риал": "IRR",
+    "lbp": "LBP", "ливанский фунт": "LBP",
+    "syp": "SYP", "сирийский фунт": "SYP",
+    "sdg": "SDG", "суданский фунт": "SDG",
+    "ssp": "SSP", "южносуданский фунт": "SSP",
+    "stn": "STN",
+    "scr": "SCR", "сейшельская рупия": "SCR",
+    "mru": "MRU", "угия": "MRU", "угии": "MRU", "угий": "MRU",
+    "lsl": "LSL", "лоти": "LSL",
+    "szl": "SZL", "лилнгени": "SZL", "лилангени": "SZL",
+    "nad": "NAD", "доллар намибии": "NAD", "намибийский доллар": "NAD",
+    "bwp": "BWP", "пула": "BWP", "пулы": "BWP", "пул": "BWP",
+    "zmw": "ZMW", "квача": "ZMW", "квачи": "ZMW", "квач": "ZMW",
+    "mwk": "MWK", "квача малави": "MWK", "малавийская квача": "MWK",
+    "cdf": "CDF", "конголезский франк": "CDF",
+    "btc": "BTC", "₿": "BTC", "биткоин": "BTC", "биткоина": "BTC", "биткоинов": "BTC", "биткоины": "BTC", "bitcoin": "BTC", "бтс": "BTC", "БТС": "BTC",
+    "eth": "ETH", "эфир": "ETH", "эфира": "ETH", "эфиров": "ETH", "эфиры": "ETH", "ethereum": "ETH",
+    "ton": "TON", "тон": "TON", "тона": "TON", "тонов": "TON", "тоны": "TON", "toncoin": "TON",
+    "sol": "SOL", "сол": "SOL", "сола": "SOL", "солов": "SOL", "solana": "SOL",
+    "usdt": "USDT", "tether": "USDT", "тезер": "USDT", "тейзер": "USDT", "star": "STAR", "stars": "STAR",
+    "звезда": "STAR", "звезды": "STAR", "звёзды": "STAR",
+    "звезд": "STAR", "звёзд": "STAR", "звёзда": "STAR",
+    "⭐": "STAR", "🌟": "STAR", "✨": "STAR"
+}
+
+CURRENCY_NAMES = {
+"AED":"Дирхам","AFN":"Афгани","ALL":"Лек","AMD":"Драм","USD":"Доллар","AOA":"Кванза","ARS":"Песо","AUD":"Австралийский доллар",
+"AWG":"Флорин","AZN":"Манат","BAM":"Конвертируемая марка","BBD":"Доллар ББ","BDT":"Така","BGN":"Лев","BHD":"Динар","BIF":"Франк",
+"BMD":"Доллар БМ","BND":"Доллар Бруней","BOB":"Боливиано","BRL":"Реал","BSD":"Доллар БС","BTN":"Нгултрум","BWP":"Пула","BYN":"Белорусский рубль",
+"BZD":"Доллар БЗ","CAD":"Канадский доллар","CDF":"Франк","CHF":"Франк","CLP":"Песо","CNY":"Юань","COP":"Песо","CRC":"Кольон","CUP":"Песо",
+"CVE":"Эскудо","CZK":"Крона","DJF":"Франк","DKK":"Крона","DOP":"Песо","DZD":"Динар","EGP":"Фунт","ERN":"Накфа","ETB":"Быр","EUR":"Евро",
+"FJD":"Доллар Фиджи","FKP":"Фунт ФК","FOK":"Крона Фарерские","GBP":"Фунт стерлингов","GEL":"Лари","GHS":"Седи","GIP":"Фунт Гибралтар",
+"GMD":"Даласи","GNF":"Франк","GTQ":"Кетцаль","GYD":"Доллар Гайана","HKD":"Гонконгский доллар","HNL":"Лемпира","HRK":"Куна","HTG":"Гурд",
+"HUF":"Форинт","IDR":"Рупия","ILS":"Новый шекель","INR":"Рупия","IQD":"Динар","IRR":"Риал","ISK":"Крона","JMD":"Доллар Ямайка",
+"JOD":"Динар","JPY":"Иена","KES":"Шиллинг","KGS":"Сом","KHR":"Риель","KMF":"Коморы","KRW":"Вон","KWD":"Динар","KYD":"Доллар Кайман",
+"KZT":"Тенге","LAK":"Кип","LBP":"Ливан","LKR":"Рупия","LRD":"Доллар Либерия","LSL":"Лоти","LYD":"Динар","MAD":"Дирхам","MDL":"Лей",
+"MGA":"Ариари","MKD":"Денар","MMK":"Мьянма","MNT":"Тугрик","MOP":"Патака","MRU":"Угия","MUR":"Рупия","MVR":"Руфия","MWK":"Квача",
+"MXN":"Песо","MYR":"Ринггит","MZN":"Метикал","NAD":"Доллар Намибия","NGN":"Найра","NIO":"Кордоба","NOK":"Крона","NPR":"Рупия",
+"NZD":"Новый Зеландия доллар","OMR":"Риал","PAB":"Бальбоа","PEN":"Новый соль","PGK":"Папуа-Новая Гвинея кина","PHP":"Филиппинцы песо","PKR":"Пакистан","PLN":"Злотый",
+"PYG":"Гуарани","QAR":"Катар","RON":"Лей","RSD":"Динар","RUB":"Рубль","SAR":"Риял","SBD":"Доллар Соломон","SCR":"Рупия","SDG":"Фунт",
+"SEK":"Крона","SGD":"Сингапурский доллар","SHP":"Остров Святой Елены","SLL":"Леоне","SOS":"Шиллинг","SRD":"Доллар","STN":"Добра",
+"SYP":"Фунт","SZL":"Лилангени","THB":"Бат","TJS":"Сомони","TMT":"Манат","TND":"Динар","TOP":"Па'анга","TRY":"Лира","TTD":"Доллар",
+"TVD":"Доллар","TWD":"Новый доллар","TZS":"Шиллинг","UAH":"Гривна","UGX":"Шиллинг","UYU":"Песо","UZS":"Сум","VND":"Донг","VUV":"Вату",
+"WST":"Тала","XAF":"Франк","XCD":"Доллар","XOF":"Франк","XPF":"Франк","YER":"Риал","ZAR":"Ранд","ZMW":"Квача","ZWL":"Доллар"
+}
+
+EMOJI_TEMPLATES = {
+"⭐": "5897792062291449826", "💎": "5244700619456920413", "🟠": "5247154669280572826",
+"🟪": "5314336904206891381", "♦️": "5246792045191771676", "💱": "5402186569006210455",
+"🇦🇪": "6323431000726571083", "🇦🇫": "6321048457813427859", "🇦🇱": "6323108908244141708", "🇦🇲": "6323236391463421376",
+"🇦🇴": "6323526533684135466", "🇦🇷": "6323412437877917345", "🇦🇺": "6323341691176617459", "🇦🇼": "6323197023793186704",
+"🇦🇿": "6323575251498174463", "🇧🇦": "6323446973709944370", "🇧🇧": "6323362461638461356", "🇧🇩": "6323319576390010145",
+"🇧🇬": "6321087679454774976", "🇧🇭": "6323567563506714608", "🇧🇮": "6323142610852513890", "🇧🇲": "6323577368917051174",
+"🇧🇳": "6323208607319984098", "🇧🇴": "6323614528974095845", "🇧🇷": "6323066615701177922", "🇧🇸": "6323310973570516653",
+"🇧🇹": "6323161513003582742", "🇧🇼": "6323569745350100079", "🇧🇾": "6323582299539506720", "🇧🇿": "6323210548645201546",
+"🇨🇦": "6323325327351219831", "🇨🇩": "6323418803019450340", "🇨🇭": "6323198986593240779", "🇨🇱": "6323602322677040561",
+"🇨🇳": "6323453751168337485", "🇨🇴": "6323306515394463125", "🇨🇷": "6323197058152924579", "🇨🇺": "6321285540008167466",
+"🇨🇻": "6323318863425438996", "🇨🇿": "6321085042344854835", "🇩🇯": "6323489579785521006", "🇩🇰": "6321081249888732937",
+"🇩🇴": "6323239531084514835", "🇩🇿": "6320872419988866632", "🇪🇬": "6323516260122363644", "🇪🇷": "6323303663536178598",
+"🇪🇹": "6323513966609827733", "🇪🇺": "6323217102765295143", "🇫🇯": "6323084272311731891", "🇫🇰": "6323262698138109211",
+"🇫🇴": "6323375106022180362", "🇬🇧": "6323589145717376403", "🇬🇪": "6323445178413614682", "🇬🇭": "6323117287725336347",
+"🇬🇮": "6323183937027835571", "🇬🇲": "6323492895500273079", "🇬🇳": "6323076562845435163", "🇬🇹": "6323603130130892243",
+"🇬🇾": "6323213263064532512", "🇭🇰": "6323198630110954654", "🇭🇳": "6321362145044858471", "🇭🇷": "6323319494785632248",
+"🇭🇹": "6323244977103046600", "🇭🇺": "6321025453968590579", "🇮🇩": "6323400927365564310", "🇮🇱": "6323257307954153312",
+"🇮🇳": "6323181871148566277", "🇮🇶": "6323555846835930376", "🇮🇷": "6323450190640449363", "🇮🇸": "6323117425164289952",
+"🇯🇲": "6323139007374952483", "🇯🇴": "6323327281561339424", "🇯🇵": "6323356796576597627", "🇰🇪": "6323438718782801772",
+"🇰🇬": "6323615997852910673", "🇰🇭": "6323476901042063012", "🇰🇲": "6323438972185872646", "🇰🇷": "6323152716910561397",
+"🇰🇼": "6323445556370736451", "🇰🇾": "6320862107772389525", "🇰🇿": "6323135275048371614", "🇱🇦": "6321044132781361052",
+"🇱🇧": "6323067444629866313", "🇱🇰": "6323214873677268876", "🇱🇷": "6323077413248959789", "🇱🇸": "6323234312699250177",
+"🇱🇾": "6323500948563953161", "🇲🇦": "6320872424283833926", "🇲🇩": "6323242408712602989", "🇲🇬": "6323560902012438469",
+"🇲🇰": "6323232203870307896", "🇲🇲": "6323266194241488281", "🇲🇳": "6323272134181258987", "🇲🇴": "6323557758096377611",
+"🇲🇷": "6323584657476552790", "🇲🇺": "6323203852791186881", "🇲🇻": "6323219834364495248", "🇲🇼": "6323128819712525696",
+"🇲🇽": "6323336670359848647", "🇲🇾": "6323541952616728054", "🇲🇿": "6323073015202449636", "🇳🇦": "6323318537007924754",
+"🇳🇬": "6323153803537287161", "🇳🇮": "6323200554256303845", "🇳🇴": "6323393084755281353", "🇳🇵": "6323350079247746873",
+"🇳🇿": "6323152712615593815", "🇴🇲": "6323117794531477774", "🇵🇦": "6323103466520577575", "🇵🇪": "6323507605763262082",
+"🇵🇬": "6323612553289139650", "🇵🇭": "6323190362298910475", "🇵🇰": "6323535974022252140", "🇵🇱": "6323602387101550101",
+"🇵🇾": "6323157626058180394", "🇶🇦": "6323069433199723875", "🇷🇴": "6323204514216150852", "🇷🇸": "6323476999826310994",
+"🇻🇳": "6323320044541445734", "🇻🇺": "6323271184993486642", "🇼🇸": "6323227281837786699", "🇨🇲": "6321186163054872003",
+"🇵🇫": "6323558917737547607", "🇾🇪": "6323263256483858365", "🇿🇦": "6323176502439445834", "🇿🇲": "6323614928406054835",
+"🇿🇼": "6323177576181270239", "🌐": "5258023599419171861", "🔸": "5280944517027998187", "⚫": "5330123185352353017",
+"🔲": "5328290660246101415", "🇺🇸": "6323374027985389586", "🇷🇺": "6323139226418284334", "🇺🇦": "6323289850921354919",
+"🌟": "5150415989841593609",
+"🇷🇼": "6323209539327886855", "🇸🇦": "6323493926292424101", "🇸🇧": "6323197496239588762",
+"🇸🇨": "6321207715200763481", "🇸🇩": "6323465695472388250", "🇸🇪": "6320922812840150877",
+"🇸🇬": "6323223764259570834", "🇸🇭": "6323458552941774129", "🇸🇱": "6323487479546512920",
+"🇸🇳": "6320811418568361413", "🇸🇴": "6323463621003183505", "🇸🇷": "6323299484532999421",
+"🇸🇸": "6321019913460779018", "🇸🇹": "6320979540768196479", "🇸🇾": "6321012444512651053",
+"🇸🇿": "6321242508730828949", "🇹🇭": "6323081815590438980", "🇹🇯": "6323529454261896950",
+"🇹🇲": "6323414482282350254", "🇹🇳": "6323420903258457844", "🇹🇴": "6323459330330855189",
+"🇹🇷": "6321003171678259486", "🇹🇹": "6323273787743668306", "🇹🇻": "6321269455355643417",
+"🇹🇼": "6323183215473330063", "🇹🇿": "6323331675312883515", "🇺🇬": "6323467039797150870",
+"🇺🇾": "6323182231925819139", "🇺🇿": "6323430017179059570",
+"🇩🇲": "6323555937030243495",
+"💵": "5246792045191771676",
+"🇻🇪": "6323244040800175517",
+"🇧🇶": "6323547432994998057"
+}
+
+CRYPTO_EMOJI_MAP = {
+"USDT": "💵",
+"BTC": "🟠",
+"ETH": "♦️",
+"TON": "💎",
+"SOL": "🟪",
+"STAR": "⭐"
+}
+
+_SUFFIXES = {
+    "k": Decimal("1e3"), "к": Decimal("1e3"), "тыс": Decimal("1e3"),
+    "m": Decimal("1e6"), "м": Decimal("1e6"), "лям": Decimal("1e6"), "млн": Decimal("1e6"),
+    "b": Decimal("1e9"), "bn": Decimal("1e9"), "млрд": Decimal("1e9")
+}
+_SUFFIX_KEYS_SORTED = sorted(list(_SUFFIXES.keys()), key=len, reverse=True)
+_SUFFIX_PATTERN = "|".join(re.escape(k) for k in _SUFFIX_KEYS_SORTED)
+_SUFFIX_FIRST_CHARS = frozenset(sk[0].lower() for sk in _SUFFIX_KEYS_SORTED if sk)
+
+BASE_ALWAYS_ON = set(DEFAULT_BASE_ORDER)
+
+_NUMBER_GROUPING_REMOVE_RE = re.compile(r'(?<=\d)[ \u00A0](?=\d)')
+_SPACES_RE = re.compile(r'\s+')
+_NORMALIZE_CODE_CLEAN_RE = re.compile(r'[^a-zA-ZА-Яа-я0-9]')
+
+FIAT_REGION_ORDER: Dict[str, int] = {
+    "RUB": 0, "UAH": 0, "BYN": 0, "KZT": 0, "UZS": 0, "KGS": 0,
+    "AZN": 0, "AMD": 0, "GEL": 0, "TJS": 0, "TMT": 0, "MDL": 0,
+    "EUR": 1, "GBP": 1, "CHF": 1, "SEK": 1, "NOK": 1, "DKK": 1,
+    "PLN": 1, "CZK": 1, "HUF": 1, "RON": 1, "BGN": 1, "HRK": 1,
+    "ISK": 1, "ALL": 1, "BAM": 1, "MKD": 1, "RSD": 1, "FOK": 1,
+    "GIP": 1, "FKP": 1, "SHP": 1,
+    "JPY": 2, "CNY": 2, "KRW": 2, "INR": 2, "TWD": 2, "HKD": 2,
+    "SGD": 2, "THB": 2, "MYR": 2, "IDR": 2, "VND": 2, "PHP": 2,
+    "BDT": 2, "PKR": 2, "LKR": 2, "NPR": 2, "MMK": 2, "KHR": 2,
+    "MNT": 2, "LAK": 2, "MOP": 2, "MVR": 2, "BTN": 2, "BND": 2,
+    "IRR": 2, "IQD": 2, "KWD": 2, "SAR": 2, "AED": 2, "QAR": 2,
+    "BHD": 2, "OMR": 2, "JOD": 2, "LBP": 2, "SYP": 2, "ILS": 2,
+    "TRY": 2, "AFN": 2, "YER": 2, "KMF": 2,
+    "USD": 3, "CAD": 3, "MXN": 3, "BSD": 3, "BBD": 3, "BMD": 3,
+    "BZD": 3, "JMD": 3, "TTD": 3, "KYD": 3, "AWG": 3, "XCD": 3,
+    "BRL": 4, "ARS": 4, "CLP": 4, "COP": 4, "PEN": 4, "UYU": 4,
+    "PYG": 4, "BOB": 4, "VES": 4, "GTQ": 4, "HNL": 4, "NIO": 4,
+    "CRC": 4, "DOP": 4, "CUP": 4, "PAB": 4, "GYD": 4, "SRD": 4,
+    "HTG": 4,
+    "ZAR": 5, "NGN": 5, "EGP": 5, "MAD": 5, "KES": 5, "GHS": 5,
+    "TZS": 5, "UGX": 5, "ETB": 5, "DZD": 5, "SDG": 5, "LYD": 5,
+    "TND": 5, "XAF": 5, "XOF": 5, "RWF": 5, "BIF": 5, "MGA": 5,
+    "MZN": 5, "ZMW": 5, "MWK": 5, "NAD": 5, "BWP": 5, "SZL": 5,
+    "LSL": 5, "SCR": 5, "MUR": 5, "STN": 5, "CVE": 5, "GMD": 5,
+    "GNF": 5, "SLL": 5, "LRD": 5, "SOS": 5, "DJF": 5, "ERN": 5,
+    "SSP": 5, "CDF": 5, "MRU": 5, "AOA": 5, "ZWL": 5,
+    "AUD": 6, "NZD": 6, "FJD": 6, "PGK": 6, "WST": 6, "VUV": 6,
+    "TVD": 6, "SBD": 6, "TOP": 6, "XPF": 6,
+}
+
+def _remove_grouping_spaces(s: str) -> str:
+    if not s:
+        return s
+    try:
+        return _NUMBER_GROUPING_REMOVE_RE.sub('', s)
+    except Exception:
+        return s
+
+def _notify(msg: str):
+    try:
+        if _android_utils and hasattr(_android_utils, "toast"):
+            _android_utils.toast(msg)
+    except Exception:
+        pass
+
+def _show_notification(msg: str):
+    try:
+        frag = get_last_fragment() if get_last_fragment is not None else None
+    except Exception:
+        frag = None
+    if BulletinHelper is not None:
+        try:
+            BulletinHelper.show_info(msg, frag)
+            return
+        except Exception:
+            pass
+    _notify(msg)
+
+def _loc_msg(ru: str, en: str) -> str:
+    try:
+        if Locale.getDefault().getLanguage().startswith("ru"):
+            return ru
+    except Exception:
+        pass
+    return en
+
+def _is_crypto(code: str) -> bool:
+    if not code:
+        return False
+    c = code.upper().strip()
+    return bool(c and (c in CRYPTO_CODES or c in ORIGINAL_CRYPTO_CODES))
+
+def _is_fiat(code: str) -> bool:
+    if not code:
+        return False
+    c = code.upper().strip()
+    if not c or c == STAR_CODE or _is_crypto(c):
+        return False
+    return is_valid_fiat_code(c)
+
+def _is_star(code: str) -> bool:
+    return bool(code) and code.upper() == STAR_CODE
+
+@lru_cache(maxsize=2048)
+def _normalize_code(raw: str) -> str:
+    if not raw:
+        return ""
+    token = str(raw).strip()
+    if token in FLAG_TO_CODE:
+        return FLAG_TO_CODE[token]
+    r = token.lower().replace("ё", "е")
+    if r in ALIASES and ALIASES[r]:
+        return ALIASES[r]
+    r_compact = _NORMALIZE_CODE_CLEAN_RE.sub('', r)
+    if r_compact in ALIASES and ALIASES[r_compact]:
+        return ALIASES[r_compact]
+    if r_compact in ("bitcoin", "биткоин", "биткоина", "биткоинов", "btc"):
+        return "BTC"
+    return token.upper()
+
+def _build_supported_set() -> set:
+    vals = set()
+    try:
+        vals.update(c for c in FIAT_CODES if c)
+        vals.update(c for c in ORIGINAL_FIAT_CODES if c)
+        vals.update(c for c in CRYPTO_CODES if c)
+        vals.update(v for v in ALIASES.values() if v)
+        vals.update(v for v in FLAG_TO_CODE.values() if v)
+    except Exception:
+        pass
+    return {v for v in vals if v}
+
+SUPPORTED_CURRENCIES = _build_supported_set()
+
+_CONSUME_TOKENS: Optional[List[str]] = None
+
+def _parse_amount(token: str) -> Decimal:
+    s = token.strip().replace("\u00A0", " ").lower().replace(" ", "").replace(",", ".")
+    if not s:
+        raise ValueError("bad number")
+    for key in _SUFFIX_KEYS_SORTED:
+        if s.endswith(key):
+            s_main = s[:-len(key)]
+            try:
+                return Decimal(s_main) * Decimal(str(_SUFFIXES[key]))
+            except (InvalidOperation, ValueError):
+                raise ValueError("bad number")
+    try:
+        return Decimal(s)
+    except Exception:
+        raise ValueError("bad number")
+
+def _clamp_to_int_max(d: Decimal) -> Decimal:
+    if d is None:
+        return d
+    try:
+        if d > SIGNED_INT64_MAX:
+            return SIGNED_INT64_MAX
+        if d < -SIGNED_INT64_MAX:
+            return -SIGNED_INT64_MAX
+    except Exception:
+        pass
+    return d
+
+def _utf16_len(s: str) -> int:
+    return len(s.encode("utf_16_le")) // 2
+
+def _wrap_mono(s: str) -> str:
+    return f"`{s}`" if s else s
+
+_DIVIDER_CENTER_WIDTH = 94
+
+def _center_divider_text(text: str, width: int = _DIVIDER_CENTER_WIDTH) -> str:
+    if not text:
+        return text
+    length = len(text)
+    if length >= width:
+        return text
+    pad = (width - length) // 2
+    return (" " * pad) + text
+
+def _format_fiat_value(value: Any, full_precision: bool = False, use_grouping: bool = True) -> Optional[str]:
+    if value is None:
+        return None
+    try:
+        d = value if isinstance(value, Decimal) else Decimal(str(value))
+        q = Decimal("0.000001") if full_precision else Decimal("0.01")
+        dq = d.quantize(q, rounding=ROUND_DOWN)
+        s = format(dq, "f").rstrip("0").rstrip(".")
+        if use_grouping and "." in s:
+            int_part, dot, frac = s.partition(".")
+            try:
+                if abs(Decimal(int_part)) >= 1000:
+                    int_part = "{:,}".format(int(int_part)).replace(",", " ")
+            except Exception:
+                pass
+            s = int_part + (dot + frac if frac else "")
+        return s
+    except Exception:
+        return None
+
+def _format_crypto_value(value: Any, full_precision: bool = False, code: Optional[str] = None, use_grouping: bool = True, is_rate: bool = False) -> Optional[str]:
+    if value is None:
+        return None
+    try:
+        d = value if isinstance(value, Decimal) else Decimal(str(value))
+        dec = 8 if full_precision else 4
+        exp = Decimal("1e-" + str(dec))
+        try:
+            dq = d.quantize(exp, rounding=ROUND_DOWN)
+        except Exception:
+            dq = d
+        s = format(dq, "f").rstrip("0").rstrip(".")
+        if use_grouping:
+            if "." in s:
+                int_part, dot, frac = s.partition(".")
+                try:
+                    if abs(Decimal(int_part)) >= 1000:
+                        int_part = "{:,}".format(int(int_part)).replace(",", " ")
+                        s = int_part + (dot + frac if frac else "")
+                except Exception:
+                    pass
+            else:
+                try:
+                    if abs(dq) >= 1000:
+                        s = "{:,}".format(int(dq)).replace(",", " ")
+                except Exception:
+                    pass
+        return s if s != "" else "0"
+    except Exception:
+        return None
+
+def _format_star_value(value: Any, full_precision: bool = False) -> Optional[str]:
+    if value is None:
+        return None
+    try:
+        d = value if isinstance(value, Decimal) else Decimal(str(value))
+        if full_precision:
+            dq = d.quantize(Decimal("0.1"), rounding=ROUND_DOWN)
+            return f"{dq:.1f}"
+        return str(int(d.to_integral_value(rounding=ROUND_DOWN)))
+    except Exception:
+        try:
+            return f"{float(value):.1f}" if full_precision else str(int(float(value)))
+        except Exception:
+            return None
+
+def _clean_rates_dict(rates: Dict[str, Any]) -> Dict[str, Decimal]:
+    result: Dict[str, Decimal] = {}
+    if not isinstance(rates, dict):
+        return result
+    for k, v in rates.items():
+        if not k or v is None:
+            continue
+        try:
+            dv = Decimal(str(v))
+        except Exception:
+            continue
+        if dv <= 0:
+            continue
+        try:
+            result[str(k).upper()] = dv
+        except Exception:
+            continue
+    return result
+
+def _sep_num_grouping(m) -> str:
+    num, ch = m.group(1), m.group(2)
+    return (num + ch) if ch.lower() in _SUFFIX_FIRST_CHARS else (num + " " + ch)
+
+_GROUPING_SEP_RE = re.compile(r'(\d)([A-Za-zА-Яа-яёЁ₽€$₴₸¥£₿⭐₺₱₹₪])')
+_WORD_NUM_RE = re.compile(r'([A-Za-zА-Яа-яёЁ₽€$₴₸¥£₿⭐₺₱₹₪])(\d)')
+
+def _normalize_numbers_for_parser(s: str) -> str:
+    if not s:
+        return s
+    try:
+        t = _remove_grouping_spaces(str(s))
+        t = _GROUPING_SEP_RE.sub(_sep_num_grouping, t)
+        t = _WORD_NUM_RE.sub(r'\1 \2', t)
+        return _SPACES_RE.sub(' ', t).strip()
+    except Exception:
+        return s
+
+def is_valid_fiat_code(code: str) -> bool:
+    if not code:
+        return False
+    c = code.upper().strip()
+    return c in ORIGINAL_FIAT_CODES
+
+def _generate_russian_forms(name: str) -> List[str]:
+    try:
+        return [name, name, name]
+    except Exception:
+        return [name, name, name]
+
+def _plural_form(amount: Decimal, forms: List[str]) -> str:
+    try:
+        return forms[0]
+    except Exception:
+        return forms[0] if forms else ""
+
+FIAT_NAME_FORMS = {}
+
+_AVAILABLE_CURRENCIES_FROZEN: List[str] = sorted({
+    c for c in ORIGINAL_FIAT_CODES if c
+} | {
+    v for v in ALIASES.values() if v and is_valid_fiat_code(v)
+} | {
+    v for v in FLAG_TO_CODE.values() if v and is_valid_fiat_code(v)
+} | {
+    c for c in FIAT_CODES_LIST if c
+})
+
+FIAT_PEGGED_FALLBACK: Dict[str, Tuple[str, Decimal]] = {
+    "FOK": ("DKK", Decimal("1")),
+    "TVD": ("AUD", Decimal("1")),
+}
+
+def _apply_pegged_fallback(fiats: Dict[str, Decimal], codes: List[str]) -> None:
+    for code in codes:
+        if not code or code in fiats:
+            continue
+        peg = FIAT_PEGGED_FALLBACK.get(code)
+        if not peg:
+            continue
+        peg_code, ratio = peg
+        peg_rate = fiats.get(peg_code)
+        if peg_rate:
+            fiats[code] = peg_rate * ratio
+
+def _crypto_symbol(code: str, provider: str) -> str:
+    c = (code or "").upper()
+    return f"{c}-USDT" if provider == "okx" else f"{c}USDT"
+
+def _crypto_code_from_symbol(sym: str, provider: str) -> str:
+    if not sym:
+        return ""
+    if provider == "okx":
+        return sym.replace("-USDT", "").upper()
+    return sym.replace("USDT", "").upper()
+
+def _spot_url(provider: str, sym: str) -> str:
+    if provider == "bybit":
+        return BYBIT_V5_SPOT.format(sym)
+    if provider == "okx":
+        return OKX_PRICE.format(sym)
+    return BINANCE_PRICE.format(sym)
+
+def _batch_url(provider: str, syms: List[str]) -> Optional[str]:
+    if provider == "binance":
+        return BINANCE_PRICE_BATCH.format(quote(json.dumps(syms)))
+    if provider == "okx":
+        return OKX_PRICE_BATCH.format(",".join(syms))
+    if provider == "bybit":
+        return BYBIT_V5_SPOT_ALL
+    return None
+
+class _LRUCache:
+    def __init__(self, maxsize=64):
+        self._maxsize = maxsize
+        self._store = OrderedDict()
+        self._lock = threading.RLock()
+
+    def get(self, key: str, ttl: int = 80) -> Any:
+        with self._lock:
+            if key not in self._store:
+                return None
+            val, ts = self._store[key]
+            if time.time() - ts > ttl:
+                self._store.pop(key)
+                return None
+            self._store.move_to_end(key)
+            return val
+
+    def set(self, key: str, value: Any):
+        with self._lock:
+            if key in self._store:
+                self._store.move_to_end(key)
+            self._store[key] = (value, time.time())
+            while len(self._store) > self._maxsize:
+                self._store.popitem(last=False)
+
+    def delete(self, key: str):
+        with self._lock:
+            self._store.pop(key, None)
+
+    def clear(self):
+        with self._lock:
+            self._store.clear()
+
+    def __len__(self):
+        with self._lock:
+            return len(self._store)
+
+
+def _try_consume_currency(text: str, supported: set) -> Tuple[Optional[str], str]:
+    if not text:
+        return None, text
+    s = text.lstrip()
+    if not s:
+        return None, text
+    global _CONSUME_TOKENS
+    if _CONSUME_TOKENS is None:
+        ts = set()
+        ts.update(k for k in ALIASES.keys() if k)
+        ts.update(k for k in FLAG_TO_CODE.keys() if k)
+        ts.update(k for k in CURRENCY_SYMBOLS.keys() if k)
+        ts.update(k.lower() for k in ORIGINAL_CRYPTO_CODES if k)
+        ts.add(STAR_CODE.lower())
+        ts.add("stars")
+        ts.add("¢")
+        _CONSUME_TOKENS = sorted([t for t in ts if t], key=len, reverse=True)
+    lower = s.lower()
+    for tok in _CONSUME_TOKENS:
+        if tok and lower.startswith(tok.lower()):
+            raw = s[:len(tok)]
+            rest = s[len(tok):]
+            norm = _normalize_code(raw)
+            if norm in supported:
+                return norm, rest
+    return None, s
+
+
+_NUM_BARE_RE = re.compile(
+    r'^([+\-]?\d+(?:[.,]\d+)?)(' + _SUFFIX_PATTERN + r')?',
+    re.IGNORECASE
+)
+
+_OP_RE = re.compile(r'^\s*([+\-*/])\s*')
+_PERCENT_RE = re.compile(r'^\s*%\s*')
+
+
+def _tokenize_expr(raw: str, supported: set) -> Optional[List[dict]]:
+    s = raw.strip()
+    if not s:
+        return None
+
+    tokens = []
+    first = True
+
+    while s:
+        s = s.lstrip()
+        if not s:
+            break
+
+        if not first:
+            op_m = _OP_RE.match(s)
+            if not op_m:
+                return None
+            op_char = op_m.group(1)
+            s = s[op_m.end():]
+            s = s.lstrip()
+            tokens.append({'type': 'op', 'op': op_char})
+
+        num_m = _NUM_BARE_RE.match(s)
+        if not num_m:
+            return None
+
+        num_str = num_m.group(1) + (num_m.group(2) or "")
+        s = s[num_m.end():]
+
+        try:
+            amount = _parse_amount(num_str)
+        except Exception:
+            return None
+
+        cur_code, s = _try_consume_currency(s, supported)
+
+        pct_m = _PERCENT_RE.match(s) if s else None
+        if pct_m:
+            s = s[pct_m.end():]
+            s = s.lstrip()
+            num2_m = _NUM_BARE_RE.match(s) if s else None
+            if num2_m:
+                num2_str = num2_m.group(1) + (num2_m.group(2) or "")
+                s = s[num2_m.end():]
+                try:
+                    base_amount = _parse_amount(num2_str)
+                except Exception:
+                    return None
+                base_cur, s = _try_consume_currency(s, supported)
+                tokens.append({
+                    'type': 'percent',
+                    'pct': amount,
+                    'of_amount': base_amount,
+                    'of_currency': base_cur,
+                })
+            else:
+                tokens.append({
+                    'type': 'percent',
+                    'pct': amount,
+                    'of_amount': None,
+                    'of_currency': cur_code,
+                })
+            first = False
+            continue
+
+        tokens.append({'type': 'term', 'amount': amount, 'currency': cur_code})
+        first = False
+
+    if not tokens:
+        return None
+
+    has_currency = any(
+        (t.get('currency') or t.get('of_currency'))
+        for t in tokens
+        if t['type'] in ('term', 'percent')
+    )
+    if not has_currency:
+        return None
+
+    return tokens
+
+
+def _resolve_tokens(tokens: List[dict], supported: set) -> Tuple[Optional[Decimal], Optional[str], str]:
+    if not tokens:
+        return None, None, ""
+
+    class _Term:
+        def __init__(self, amount, currency):
+            self.amount = amount
+            self.currency = currency
+
+    def _resolve_percent(tok):
+        pct = tok['pct']
+        base = tok.get('of_amount')
+        base_cur = tok.get('of_currency')
+        if base is None:
+            return None, None
+        result = (pct / Decimal('100')) * base
+        return result, base_cur
+
+    items: List[_Term] = []
+    ops: List[str] = []
+    i = 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t['type'] == 'op':
+            ops.append(t['op'])
+            i += 1
+            continue
+        if t['type'] == 'percent':
+            amt, cur = _resolve_percent(t)
+            if amt is None:
+                return None, None, ""
+            items.append(_Term(amt, cur))
+        elif t['type'] == 'term':
+            items.append(_Term(t['amount'], t['currency']))
+        i += 1
+
+    if not items:
+        return None, None, ""
+
+    result_items: List[_Term] = [items[0]]
+    op_idx = 0
+    for idx in range(1, len(items)):
+        if op_idx >= len(ops):
+            return None, None, ""
+        op = ops[op_idx]
+        op_idx += 1
+        prev = result_items[-1]
+        curr = items[idx]
+
+        if op in ('*', '/'):
+            prev_cur = prev.currency
+            curr_cur = curr.currency
+            if prev_cur and curr_cur and prev_cur != curr_cur:
+                return None, MULTI_CURRENCY_MULDIV_SENTINEL, ""
+            if op == '*':
+                new_amount = prev.amount * curr.amount
+            else:
+                if curr.amount == 0:
+                    return None, DIV_ZERO_SENTINEL, ""
+                new_amount = prev.amount / curr.amount
+            merged_cur = prev_cur or curr_cur
+            result_items[-1] = _Term(new_amount, merged_cur)
+        else:
+            result_items.append(_Term(curr.amount, curr.currency))
+            if op == '-':
+                result_items[-1] = _Term(-curr.amount, curr.currency)
+
+    if len(result_items) == 1:
+        t = result_items[0]
+        return _clamp_to_int_max(t.amount), t.currency, ""
+
+    currencies = list({t.currency for t in result_items if t.currency})
+    if len(currencies) == 1:
+        total = sum(t.amount for t in result_items)
+        return _clamp_to_int_max(total), currencies[0], ""
+
+    pairs = [(t.amount, t.currency) for t in result_items]
+    serialized = json.dumps([[float(a), c] for a, c in pairs])
+    return None, '__MULTI__', serialized
+
+
+def _looks_like_currency_expression(text: str) -> bool:
+    try:
+        if not text:
+            return False
+        norm = _normalize_numbers_for_parser(text.strip())
+        if not norm:
+            return False
+        if not re.search(r'\d', norm):
+            return False
+        first_char = norm[0]
+        if first_char not in '0123456789+-':
+            return False
+        if first_char in '+-' and (len(norm) < 2 or not norm[1].isdigit()):
+            return False
+        supported = SUPPORTED_CURRENCIES | {STAR_CODE}
+        tokens = _tokenize_expr(norm, supported)
+        return tokens is not None
+    except Exception:
+        return False
+
+
+def _is_decorative_currency_repeat(text: str) -> bool:
+    try:
+        stripped = (text or "").strip()
+        m = re.match(r'^(\d+)/(\d+)([\s\S]*)', stripped)
+        if not m:
+            return False
+        tail = m.group(3).strip()
+        if not tail:
+            return True
+        known_decorative = set(CRYPTO_EMOJI_MAP.values()) | {"🌟", "✨", "⚫", "🔲", "🔸"}
+        remaining = tail
+        for emoji in sorted(known_decorative, key=len, reverse=True):
+            remaining = remaining.replace(emoji, "")
+        remaining = remaining.strip()
+        return len(remaining) == 0
+    except Exception:
+        return False
+
+
+class CurrencyConverter(BasePlugin):
+
+    def _to_bool(self, val, default=False):
+        try:
+            return str(val).lower() in ("1", "true", "yes", "on")
+        except Exception:
+            return default
+
+    def _get_enabled_fiats(self) -> List[str]:
+        return [
+            code for code in _AVAILABLE_CURRENCIES_FROZEN
+            if self._to_bool(self.get_setting(f"show_fiat_{code}", code in BASE_ALWAYS_ON))
+        ]
+
+    def _get_data_dir(self) -> str:
+        if get_plugins_dir is not None:
+            try:
+                d = os.path.join(get_plugins_dir(), "currency_fiat_crypto_data")
+                if ensure_dir_exists is not None:
+                    ensure_dir_exists(d)
+                else:
+                    os.makedirs(d, exist_ok=True)
+                return d
+            except Exception:
+                pass
+        for getter in [
+            lambda: (
+                _android_utils.get_context().getFilesDir().getAbsolutePath()
+                if _android_utils and hasattr(_android_utils, "get_context") and _android_utils.get_context()
+                else None
+            ),
+            lambda: (
+                os.path.join(_AndroidEnvironment.getDataDirectory().getAbsolutePath(), "data", "exteragram_cc")
+                if _AndroidEnvironment else None
+            ),
+            lambda: os.path.join(os.path.expanduser("~"), ".exteragram_cc"),
+        ]:
+            try:
+                d = getter()
+                if d:
+                    os.makedirs(d, exist_ok=True)
+                    return d
+            except Exception:
+                pass
+        return os.path.expanduser("~")
+
+    def _db_path(self) -> str:
+        return os.path.join(self._get_data_dir(), "currency_rates_db.json")
+
+    def _load_rates_db(self):
+        try:
+            path = self._db_path()
+            content = None
+            if read_file is not None:
+                try:
+                    content = read_file(path)
+                except Exception:
+                    content = None
+            if content is None:
+                if not os.path.isfile(path):
+                    return
+                with open(path, "r", encoding="utf-8") as f:
+                    content = f.read()
+            if not content:
+                return
+            j = json.loads(content)
+            prices = j.get("prices") or {}
+            fiats = j.get("fiat_rates_usd") or {}
+            cleaned_prices = _clean_rates_dict(prices) if isinstance(prices, dict) else {}
+            if cleaned_prices:
+                self._prices = cleaned_prices
+            cleaned_fiats = _clean_rates_dict(fiats) if isinstance(fiats, dict) else {}
+            if cleaned_fiats:
+                cleaned_fiats.setdefault("USD", Decimal("1"))
+                self._fiats = cleaned_fiats
+            self._rates_ok = True
+            self._last_update = float(j.get("ts", time.time()))
+        except Exception:
+            pass
+
+    def _save_rates_db(self):
+        try:
+            path = self._db_path()
+            obj = {
+                "prices": {k: float(v) for k, v in self._prices.items()},
+                "fiat_rates_usd": {k: float(v) for k, v in self._fiats.items()},
+                "ts": time.time()
+            }
+            content = json.dumps(obj)
+            if write_file is not None:
+                write_file(path, content)
+                return
+            dirpath = os.path.dirname(path)
+            if dirpath:
+                os.makedirs(dirpath, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+        except Exception:
+            pass
+
+    def _clear_all_data(self, v=None):
+        try:
+            path = self._db_path()
+            if delete_file is not None:
+                delete_file(path)
+            elif os.path.isfile(path):
+                os.remove(path)
+        except Exception:
+            pass
+        with self._lock:
+            self._cache.clear()
+            self._prices = {}
+            self._fiats = {}
+            self._rates_ok = False
+        gc.collect()
+        _show_notification(_loc_msg("БД курсов удалена", "Rates DB cleared"))
+
+    def _menu_text(self, enabled: bool) -> str:
+        return ("🟢" if enabled else "🔴") + "Конвертер 💱"
+
+    def _rebuild_menu(self, enabled: bool):
+        def _do():
+            try:
+                self.remove_menu_item("currency_converter_menu")
+            except Exception:
+                pass
+            try:
+                self.add_menu_item(MenuItemData(
+                    menu_type=MenuItemType.CHAT_ACTION_MENU,
+                    text=self._menu_text(enabled),
+                    icon="large_income",
+                    on_click=self.toggle_convert_enabled,
+                    item_id="currency_converter_menu",
+                    priority=100
+                ))
+            except Exception:
+                pass
+        try:
+            run_on_ui_thread(_do)
+        except Exception:
+            _do()
+
+    def toggle_convert_enabled(self, context: dict = None):
+        try:
+            new_state = not self.get_setting("convert_enabled", True)
+            try:
+                self.set_setting("convert_enabled", new_state, reload_settings=True)
+            except TypeError:
+                self.set_setting("convert_enabled", new_state)
+            state = self.get_setting("convert_enabled", new_state)
+            try:
+                BulletinHelper.show_info(
+                    "Авто-конвертация " + ("включена" if state else "выключена"),
+                    get_last_fragment()
+                )
+            except Exception:
+                pass
+            self._rebuild_menu(state)
+        except Exception:
+            pass
+
+    def available_currencies(self) -> List[str]:
+        return _AVAILABLE_CURRENCIES_FROZEN
+
+    def _reset_all_fiats(self, v=None):
+        try:
+            for i, code in enumerate(_AVAILABLE_CURRENCIES_FROZEN):
+                default_val = code in BASE_ALWAYS_ON
+                is_last = (i == len(_AVAILABLE_CURRENCIES_FROZEN) - 1)
+                try:
+                    self.set_setting(f"show_fiat_{code}", default_val, reload_settings=is_last)
+                except TypeError:
+                    self.set_setting(f"show_fiat_{code}", default_val)
+            self._currency_lists_dirty = True
+            self._update_currency_lists()
+            _show_notification(_loc_msg("Все валюты сброшены к настройкам по умолчанию", "All currencies reset to defaults"))
+        except Exception:
+            pass
+
+    def _reset_region_fiats(self, region_codes: List[str], region_name: str, v=None):
+        try:
+            codes_to_reset = [code for code in region_codes if code in _AVAILABLE_CURRENCIES_FROZEN]
+            for i, code in enumerate(codes_to_reset):
+                default_val = code in BASE_ALWAYS_ON
+                is_last = (i == len(codes_to_reset) - 1)
+                try:
+                    self.set_setting(f"show_fiat_{code}", default_val, reload_settings=is_last)
+                except TypeError:
+                    self.set_setting(f"show_fiat_{code}", default_val)
+            self._currency_lists_dirty = True
+            self._update_currency_lists()
+            _show_notification(_loc_msg(f"Валюты региона «{region_name}» сброшены", f"Region «{region_name}» currencies reset"))
+        except Exception:
+            pass
+
+    def _create_region_switches(self, region_name: str, region_codes: List[str]) -> List[Any]:
+        reset_text = f"Сброс валют {region_name}"
+        items = [Text(text=reset_text, icon="msg_delete", red=True, on_click=lambda v: self._reset_region_fiats(region_codes, region_name, v))]
+        avail_set = set(_AVAILABLE_CURRENCIES_FROZEN)
+        current_on = []
+        current_off = []
+        for code in region_codes:
+            if code not in avail_set:
+                continue
+            key = f"show_fiat_{code}"
+            val = self.get_setting(key, None)
+            if val is None:
+                if code in BASE_ALWAYS_ON:
+                    current_on.append(code)
+                else:
+                    current_off.append(code)
+            else:
+                if self._to_bool(val):
+                    current_on.append(code)
+                else:
+                    current_off.append(code)
+        for code in current_on:
+            key = f"show_fiat_{code}"
+            flag = FLAGS.get(code, "")
+            display_name = CURRENCY_NAMES.get(code, code)
+            title = f"{flag} {code} – {display_name}"
+            items.append(Switch(key=key, text=title, default=True, subtext="", icon="menu_feature_checkbox"))
+        for code in current_off:
+            key = f"show_fiat_{code}"
+            flag = FLAGS.get(code, "")
+            display_name = CURRENCY_NAMES.get(code, code)
+            title = f"{flag} {code} – {display_name}"
+            items.append(Switch(key=key, text=title, default=False, subtext="", icon="menu_feature_checkbox"))
+        return items
+
+    def create_sng_page(self):
+        codes = ["RUB", "UAH", "BYN", "KZT", "UZS", "TMT", "KGS", "TJS", "AMD", "AZN", "GEL", "MDL"]
+        return self._create_region_switches("СНГ", codes)
+
+    def create_europe_page(self):
+        codes = ["EUR", "GBP", "CHF", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "BGN", "HRK", "ISK", "ALL", "BAM", "FOK", "GIP"]
+        return self._create_region_switches("Европа", codes)
+
+    def create_asia_page(self):
+        codes = ["CNY", "JPY", "INR", "KRW", "IDR", "MYR", "THB", "PHP", "VND", "SGD", "HKD", "TWD", "MNT", "KWD", "SAR", "QAR", "AED", "OMR", "BHD", "IRR", "IQD", "JOD", "LBP", "TRY", "AFN", "BDT", "KHR", "LAK", "LKR", "MVR", "NPR", "PKR", "ILS", "BND", "BTN", "YER", "SYP", "MOP"]
+        return self._create_region_switches("Азия", codes)
+
+    def create_north_america_page(self):
+        codes = ["USD", "CAD", "MXN", "AWG", "BMD", "BZD", "CRC", "CUP", "GTQ", "HNL", "HTG", "JMD", "KYD", "NIO", "PAB", "TTD"]
+        return self._create_region_switches("Северная Америка", codes)
+
+    def create_south_america_page(self):
+        codes = ["BRL", "ARS", "COP", "CLP", "PEN", "UYU", "PYG", "BOB", "GYD", "SRD", "FKP"]
+        return self._create_region_switches("Южная Америка", codes)
+
+    def create_africa_page(self):
+        codes = ["ZAR", "NGN", "EGP", "MAD", "KES", "ETB", "TZS", "UGX", "GHS", "XAF", "XOF", "ZMW", "AOA", "BWP", "MZN", "NAD", "MWK", "RWF", "SSP", "GNF", "LRD", "SLL", "SZL", "LSL", "MGA", "DZD", "LYD", "TND", "SDG", "MRU", "CDF", "BIF", "DJF", "ERN", "SOS", "GMD", "SCR", "MUR", "SHP", "STN", "ZWL", "KMF", "CVE"]
+        return self._create_region_switches("Африка", codes)
+
+    def create_oceania_page(self):
+        codes = ["AUD", "NZD", "FJD", "PGK", "WST", "VUV", "TOP", "SBD", "XPF", "TVD"]
+        return self._create_region_switches("Океания", codes)
+
+    def create_currency_switches(self):
+        items = [
+            Divider(text=_center_divider_text(f"Лимит: {FIAT_LIMIT} валют")),
+            Header(text="Основные валюты")
+        ]
+        avail_set = set(_AVAILABLE_CURRENCIES_FROZEN)
+        for code in DEFAULT_BASE_ORDER:
+            if code not in avail_set:
+                continue
+            key = f"show_fiat_{code}"
+            flag = FLAGS.get(code, "")
+            display_name = CURRENCY_NAMES.get(code, code)
+            symbol = CURRENCY_SYMBOLS.get(code, "")
+            title = f"{flag} {code} – {display_name}" + (f" • {symbol}" if symbol else "")
+            items.append(Switch(key=key, text=title, default=code in BASE_ALWAYS_ON, subtext="", icon="menu_feature_checkbox"))
+        items.append(Header(text="Регионы"))
+        items.append(Text(text="СНГ", create_sub_fragment=self.create_sng_page))
+        items.append(Text(text="Европа", create_sub_fragment=self.create_europe_page))
+        items.append(Text(text="Азия", create_sub_fragment=self.create_asia_page))
+        items.append(Text(text="Северная Америка", create_sub_fragment=self.create_north_america_page))
+        items.append(Text(text="Южная Америка", create_sub_fragment=self.create_south_america_page))
+        items.append(Text(text="Африка", create_sub_fragment=self.create_africa_page))
+        items.append(Text(text="Океания", create_sub_fragment=self.create_oceania_page))
+        items.append(Divider(text=""))
+        items.append(Text(text="Сброс всех валют к умолчанию", icon="msg_delete", red=True, on_click=self._reset_all_fiats))
+        return items
+
+    def create_settings(self):
+        lang = Locale.getDefault().getLanguage()
+        show_star_default = self._to_bool(self.get_setting("show_star", True), True)
+        if lang.startswith("ru"):
+            return [
+                Header(text="Настройки конвертера валют"),
+                Text(text="Валюты для отображения", icon="chats_archive", create_sub_fragment=self.create_currency_switches),
+                Divider(text=""),
+                Switch(key="show_star", text="Отображать STAR", default=show_star_default, subtext="Конвертация Telegram Stars", icon="filled_giveaway_premium"),
+                Switch(key="show_crypto", text="Отображать крипто", default=True, subtext="(BTC, ETH, TON, SOL)", icon="large_income"),
+                Switch(key="display_use_names", text="Названия валют", default=False, subtext="Смена названий валюты (RUB➔рубль)", icon="filled_voice_comment_32"),
+                Switch(key="full_precision", text="Полная точность", default=False, subtext="Суммы с полной точностью (крипто до 8 знаков, фиат до 6)", icon="msg_to_beginning_solar"),
+                Switch(key="use_grouping", text="Группировка тысяч", default=False, subtext="Разделять числа пробелами при >999", icon="msg_ask_question_solar"),
+                Switch(key="enable_premium_emojis", text="Прем-эмодзи", default=True, subtext=f"Замена обычных эмодзи на кастомные", icon="filled_paid_broadcast"),
+                Header(text="Команды"),
+                Divider(text=".api — выбор/установка API (в чате)"),
+                Header(text="Сохранения"),
+                Text(text="Очистить БД курсов", icon="msg_delete", red=True, on_click=lambda v: self._clear_all_data(v)),
+            ]
+        return [
+            Header(text="Currency Converter Settings"),
+            Text(text="Fiat currencies to show", create_sub_fragment=self.create_currency_switches),
+            Divider(text=""),
+            Switch(key="show_crypto", text="Show crypto", default=True, subtext="Enable crypto display in results", icon="filled_giveaway_premium"),
+            Switch(key="show_star", text="Show STAR", default=show_star_default, subtext="Show Telegram Stars in results", icon="filled_giveaway_premium"),
+            Switch(key="display_use_names", text="Show currency names", default=False, subtext="Show full currency names (e.g., ruble)", icon="msg_ask_question_solar"),
+            Switch(key="full_precision", text="Full precision", default=False, subtext="Fiat up to 6 decimals, crypto up to 8 decimals", icon="msg_to_beginning_solar"),
+            Switch(key="use_grouping", text="Use thousands grouping", default=False, subtext="Separate thousands with spaces when >999", icon="msg_ask_question_solar"),
+            Switch(key="enable_premium_emojis", text="Enable premium emojis", default=True, subtext="Premium emoji inline", icon="filled_paid_broadcast"),
+            Header(text="Command"),
+            Divider(text="Write amount at the start (e.g., '100 USD')"),
+            Divider(text=".iflags [page] — show all flags"),
+            Header(text="Storage"),
+            Text(text="Clear rates DB", icon="msg_delete", red=True, on_click=lambda v: self._clear_all_data(v)),
+        ]
+
+    def on_setting_changed(self, key: str, value: Any):
+        if not (key and isinstance(key, str) and key.startswith("show_fiat_")):
+            return
+        self._currency_lists_dirty = True
+        try:
+            enabled_count = sum(
+                1 for code in _AVAILABLE_CURRENCIES_FROZEN
+                if self._to_bool(self.get_setting(f"show_fiat_{code}", code in BASE_ALWAYS_ON))
+            )
+            if enabled_count < 1:
+                try:
+                    self.set_setting("show_fiat_USD", True, reload_settings=True)
+                except TypeError:
+                    self.set_setting("show_fiat_USD", True)
+                _show_notification(_loc_msg(
+                    "Как минимум одна валюта должна быть включена. USD включен по умолчанию",
+                    "At least one fiat must be enabled. USD enabled by default"
+                ))
+        except Exception:
+            pass
+
+    def _update_currency_lists(self):
+        if not self._currency_lists_dirty:
+            return
+        self._currency_lists_dirty = False
+        try:
+            selected = [
+                code for code in _AVAILABLE_CURRENCIES_FROZEN
+                if self._to_bool(self.get_setting(f"show_fiat_{code}", code in BASE_ALWAYS_ON))
+            ]
+            if selected and len(selected) > FIAT_LIMIT:
+                _show_notification(_loc_msg(
+                    f"Максимальный лимит валют в конверте {FIAT_LIMIT}",
+                    f"Maximum fiat target limit is {FIAT_LIMIT}"
+                ))
+                for code in selected[FIAT_LIMIT:]:
+                    try:
+                        self.set_setting(f"show_fiat_{code}", False, reload_settings=True)
+                    except TypeError:
+                        self.set_setting(f"show_fiat_{code}", False)
+        except Exception:
+            pass
+
+    def _trim_prices_if_needed(self):
+        if len(self._prices) > MAX_PRICES_SIZE:
+            excess_keys = list(self._prices.keys())[:-MAX_PRICES_SIZE]
+            for k in excess_keys:
+                del self._prices[k]
+
+    def on_plugin_load(self):
+        self._cache = _LRUCache(maxsize=64)
+        self._prices: Dict[str, Decimal] = {}
+        self._fiats: Dict[str, Decimal] = {}
+        self._lock = threading.RLock()
+        self._rates_ok = False
+        self._last_update = 0.0
+        self._last_db_save = 0.0
+        self._currency_lists_dirty: bool = True
+        self._sorted_emoji_keys: List[str] = []
+        self._stop_evt = threading.Event()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cc_worker")
+        self._http = requests.Session()
+        self._http.headers.update({"User-Agent": UA})
+        try:
+            from urllib3.util.retry import Retry
+            _retry = Retry(total=2, backoff_factor=0.25, status_forcelist=(500, 502, 503, 504))
+            _adapter = HTTPAdapter(pool_connections=2, pool_maxsize=4, max_retries=_retry)
+        except Exception:
+            _adapter = HTTPAdapter(pool_connections=2, pool_maxsize=4, max_retries=2)
+        self._http.mount("https://", _adapter)
+        self._http.mount("http://", _adapter)
+        try:
+            saved = self.get_setting("emoji_templates", "")
+            if saved:
+                loaded = json.loads(saved)
+                if isinstance(loaded, dict):
+                    for k, v in loaded.items():
+                        sv = re.sub(r'\D', '', str(v))
+                        if sv:
+                            EMOJI_TEMPLATES[str(k)] = sv
+        except Exception:
+            pass
+        self._sorted_emoji_keys = sorted(EMOJI_TEMPLATES.keys(), key=len, reverse=True)
+        try:
+            self.add_on_send_message_hook()
+        except Exception:
+            pass
+        self._load_rates_db()
+        self._executor.submit(self._bg_preload)
+        try:
+            state = self.get_setting("convert_enabled", True)
+            self._rebuild_menu(self._to_bool(state, True))
+        except Exception:
+            pass
+        threading.Thread(target=self._bg_loop, daemon=True).start()
+
+    def on_plugin_unload(self):
+        self._stop_evt.set()
+        try:
+            self._executor.shutdown(wait=False)
+        except Exception:
+            pass
+        self._maybe_save_db(force=True)
+        try:
+            self._http.close()
+        except Exception:
+            pass
+
+    def _maybe_save_db(self, force: bool = False):
+        now = time.time()
+        if force or (now - self._last_db_save > DB_SAVE_MIN_INTERVAL):
+            self._save_rates_db()
+            self._last_db_save = now
+
+    def _do_bg_refresh(self):
+        try:
+            prices = {}
+            for c in PRELOAD_CRYPTOS:
+                try:
+                    p = self._fetch_single_price(c)
+                    if p:
+                        prices[c] = p
+                except Exception:
+                    pass
+            fiats = self._fetch_fiat_rates("USD")
+            with self._lock:
+                if prices:
+                    self._prices.update(prices)
+                    self._trim_prices_if_needed()
+                if fiats:
+                    self._fiats.update(fiats)
+                self._rates_ok = True
+                self._last_update = time.time()
+            self._maybe_save_db()
+        except Exception:
+            pass
+
+    def _bg_preload(self):
+        self._do_bg_refresh()
+
+    def _bg_loop(self):
+        while not self._stop_evt.is_set():
+            self._stop_evt.wait(PRELOAD_INTERVAL)
+            if self._stop_evt.is_set():
+                break
+            self._do_bg_refresh()
+
+    def _provider(self) -> str:
+        try:
+            return str(self.get_setting("price_provider", "binance")).strip().lower() or "binance"
+        except Exception:
+            return "binance"
+
+    def _parse_price_response(self, provider: str, data) -> Dict[str, Decimal]:
+        res: Dict[str, Decimal] = {}
+        if provider == "bybit" and isinstance(data, dict):
+            result_block = data.get("result") or {}
+            items = result_block.get("list", []) if isinstance(result_block, dict) else []
+        else:
+            items = data if isinstance(data, list) else (
+                data.get("data") or ([data] if isinstance(data, dict) else [])
+            )
+        if isinstance(items, dict):
+            items = [items]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            sym = item.get("symbol") or item.get("instId")
+            price_raw = item.get("price") or item.get("lastPrice") or item.get("last")
+            if sym and price_raw is not None:
+                try:
+                    price = Decimal(str(price_raw))
+                    if price <= 0:
+                        continue
+                    key = _crypto_code_from_symbol(sym, provider)
+                    if key:
+                        res[key] = price
+                except Exception:
+                    pass
+        return res
+
+    def _fetch_single_price(self, code: str) -> Optional[Decimal]:
+        code = (code or "").upper()
+        if not code:
+            return None
+        if code == "USDT":
+            return Decimal("1")
+        provider = self._provider()
+        sym = _crypto_symbol(code, provider)
+        cache_key = f"p:{provider}:{sym}"
+        cached = self._cache.get(cache_key, CACHE_TTL)
+        if cached is not None:
+            return cached
+        urls_to_try: List[Tuple[str, str]] = [(provider, _spot_url(provider, sym))]
+        if provider != "binance":
+            bin_sym = _crypto_symbol(code, "binance")
+            urls_to_try.append(("binance", _spot_url("binance", bin_sym)))
+        for prov, url in urls_to_try:
+            try:
+                r = self._http.get(url, timeout=5)
+                r.raise_for_status()
+                parsed = self._parse_price_response(prov, r.json())
+                price = parsed.get(code)
+                if price is not None:
+                    self._cache.set(cache_key, price)
+                    return price
+            except Exception:
+                pass
+        return None
+
+    def _fetch_prices_batch(self, codes: List[str]) -> Dict[str, Decimal]:
+        provider = self._provider()
+        result: Dict[str, Decimal] = {}
+        to_fetch: List[str] = []
+        for code in codes[:MAX_BATCH_FETCH]:
+            c = code.upper()
+            if c == "USDT":
+                result[c] = Decimal("1")
+                continue
+            sym = _crypto_symbol(c, provider)
+            cached = self._cache.get(f"p:{provider}:{sym}", CACHE_TTL)
+            if cached is not None:
+                result[c] = cached
+            else:
+                to_fetch.append(c)
+        if not to_fetch:
+            return result
+        syms = [_crypto_symbol(c, provider) for c in to_fetch]
+        url = _batch_url(provider, syms)
+        wanted = set(to_fetch)
+        if url:
+            try:
+                r = self._http.get(url, timeout=8)
+                r.raise_for_status()
+                parsed = self._parse_price_response(provider, r.json())
+                for k, v in parsed.items():
+                    if k in wanted:
+                        result[k] = v
+                        self._cache.set(f"p:{provider}:{_crypto_symbol(k, provider)}", v)
+            except Exception:
+                pass
+        missing = [c for c in to_fetch if c not in result]
+        for code in missing:
+            p = self._fetch_single_price(code)
+            if p is not None:
+                result[code] = p
+        return result
+
+    def _fetch_fiat_rates(self, base: str) -> Dict[str, Decimal]:
+        base = (base or "").upper()
+        if not base:
+            return {}
+        cache_key = f"fiat:{base}"
+        cached = self._cache.get(cache_key, FIAT_CACHE_TTL)
+        if cached is not None:
+            return cached
+
+        def _accept(rates_raw: Dict[str, Any]) -> Optional[Dict[str, Decimal]]:
+            cleaned = _clean_rates_dict(rates_raw)
+            if len(cleaned) < 10:
+                return None
+            cleaned[base] = Decimal("1")
+            self._cache.set(cache_key, cleaned)
+            return cleaned
+
+        try:
+            r = self._http.get(FIAT_API_PRIMARY.format(base), timeout=5)
+            r.raise_for_status()
+            j = r.json()
+            rates = j.get("rates")
+            if rates and isinstance(rates, dict):
+                result = _accept(rates)
+                if result:
+                    return result
+        except Exception:
+            pass
+        try:
+            r = self._http.get(FIAT_API_SECONDARY.format(base), timeout=5)
+            r.raise_for_status()
+            j = r.json()
+            rates = j.get("rates")
+            if rates and isinstance(rates, dict):
+                result = _accept(rates)
+                if result:
+                    return result
+        except Exception:
+            pass
+        try:
+            r = self._http.get(FIAT_API_TERTIARY.format(base.lower()), timeout=5)
+            r.raise_for_status()
+            j = r.json()
+            rates = j.get(base.lower()) or j.get(base.upper())
+            if rates and isinstance(rates, dict):
+                result = _accept(rates)
+                if result:
+                    return result
+        except Exception:
+            pass
+        try:
+            r = self._http.get(FIAT_API_FALLBACK.format(base), timeout=5)
+            r.raise_for_status()
+            j = r.json()
+            rates = j.get("rates")
+            if rates and isinstance(rates, dict):
+                result = _accept(rates)
+                if result:
+                    return result
+        except Exception:
+            pass
+        return {}
+
+    def _ensure_rates(self, base_code: str, targets: List[str]) -> bool:
+        fiat_relevant = _is_fiat(base_code) or any(_is_fiat(t) for t in targets)
+        crypto_codes = [c for c in ([base_code] + targets) if _is_crypto(c)]
+        try:
+            if fiat_relevant:
+                fiats = self._fetch_fiat_rates("USD")
+                if fiats:
+                    with self._lock:
+                        self._fiats.update(fiats)
+            if crypto_codes:
+                prices = self._fetch_prices_batch(crypto_codes)
+                if prices:
+                    with self._lock:
+                        self._prices.update(prices)
+                        self._trim_prices_if_needed()
+            if fiat_relevant or crypto_codes:
+                with self._lock:
+                    self._rates_ok = True
+                    self._last_update = time.time()
+                self._maybe_save_db()
+        except Exception:
+            pass
+        with self._lock:
+            _apply_pegged_fallback(self._fiats, [base_code] + targets)
+            if _is_fiat(base_code) and base_code not in self._fiats:
+                return False
+            if _is_crypto(base_code) and base_code not in self._prices:
+                return False
+            return True
+
+    def _on_provider_changed(self, sel: str):
+        self._cache.clear()
+        with self._lock:
+            self._prices = {}
+            self._rates_ok = bool(self._fiats)
+        self._executor.submit(self._bg_preload)
+
+    def _separator(self) -> str:
+        return "•━─────━❪💱❫━─────━•"
+
+    def _crypto_header(self) -> str:
+        icons = {"bybit": "⚫", "okx": "🔲", "binance": "🔸"}
+        icon = icons.get(self._provider(), "⚫")
+        return f"•═━┅◈{icon}◈┅━═•"
+
+    def _star_header(self) -> str:
+        return "━─━─⊷⋆🌟⋆⊶─━─━"
+
+    def _header_line(self, amount: Decimal, code: str) -> str:
+        code_up = (code or "").upper()
+        flag = FLAGS.get(code_up, "") or CRYPTO_EMOJI_MAP.get(code_up, "")
+        full_p = self._to_bool(self.get_setting("full_precision", False))
+        use_g = self._to_bool(self.get_setting("use_grouping", False))
+        names = self._to_bool(self.get_setting("display_use_names", False))
+        amt = _clamp_to_int_max(amount if isinstance(amount, Decimal) else Decimal(str(amount)))
+        if _is_fiat(code_up):
+            text = _format_fiat_value(amt, full_precision=full_p, use_grouping=use_g) or str(amt)
+        elif _is_crypto(code_up):
+            text = _format_crypto_value(amt, full_precision=full_p, code=code_up, use_grouping=use_g) or str(amt)
+        elif _is_star(code_up):
+            text = _format_star_value(amt, full_precision=full_p) or str(amt)
+        else:
+            text = str(amt)
+        if names and _is_fiat(code_up):
+            forms = FIAT_NAME_FORMS.get(code_up) or _generate_russian_forms(CURRENCY_NAMES.get(code_up, code_up))
+            label = _plural_form(amt, forms)
+        else:
+            label = CURRENCY_NAMES.get(code_up, code_up) if names else code_up
+        return f"{_wrap_mono(text)} {flag} {label}".strip()
+
+    def _apply_markdown(self, text: str, enable_premium: bool) -> Tuple[str, List[Any]]:
+        try:
+            parsed = parse_markdown(text)
+            final_text = parsed.text
+            entities = list(getattr(parsed, "entities", []) or [])
+        except Exception:
+            final_text = text
+            entities = []
+        if not enable_premium:
+            return final_text, entities
+        for emoji in self._sorted_emoji_keys:
+            vid = EMOJI_TEMPLATES.get(emoji)
+            if not emoji or not vid:
+                continue
+            start = 0
+            while True:
+                pos = final_text.find(emoji, start)
+                if pos == -1:
+                    break
+                try:
+                    e = TLRPC.TL_messageEntityCustomEmoji()
+                    e.document_id = int(vid)
+                    e.offset = _utf16_len(final_text[:pos])
+                    e.length = _utf16_len(emoji)
+                    entities.append(e)
+                except Exception:
+                    pass
+                start = pos + len(emoji)
+        return final_text, entities
+
+    def _make_blockquote_entity(self, full_text: str, start_idx: int) -> Optional[Any]:
+        try:
+            entity = TLRPC.TL_messageEntityBlockquote()
+            if hasattr(entity, "collapsed"):
+                entity.collapsed = True
+            entity.offset = _utf16_len(full_text[:start_idx])
+            entity.length = _utf16_len(full_text[start_idx:])
+            return entity
+        except Exception:
+            return None
+
+    def _to_usd(self, amount: Decimal, code: str) -> Optional[Decimal]:
+        if code == "USD":
+            return amount
+        with self._lock:
+            prices = dict(self._prices)
+            fiats = dict(self._fiats)
+        if _is_fiat(code):
+            r = fiats.get(code)
+            if r and r != 0:
+                return amount / r
+        elif _is_crypto(code):
+            p = prices.get(code)
+            if p:
+                return amount * p
+        elif _is_star(code):
+            return amount * STAR_PRICE_USD
+        return None
+
+    def _convert_all(self, amount: Decimal, base_code: str, targets: List[str]) -> Dict[str, Decimal]:
+        with self._lock:
+            prices = dict(self._prices)
+            fiats = dict(self._fiats)
+        res: Dict[str, Decimal] = {}
+        show_star = self._to_bool(self.get_setting("show_star", True), True)
+        if _is_fiat(base_code):
+            base_rate = Decimal("1") if base_code == "USD" else fiats.get(base_code)
+            if not base_rate:
+                return res
+            amount_usd = amount / base_rate
+            for t in targets:
+                if t == base_code:
+                    res[t] = amount
+                elif _is_fiat(t):
+                    tr = Decimal("1") if t == "USD" else fiats.get(t)
+                    if tr:
+                        res[t] = amount_usd * tr
+                elif _is_crypto(t):
+                    tp = prices.get(t)
+                    if tp:
+                        res[t] = amount_usd / tp
+                elif _is_star(t) and show_star and STAR_PRICE_USD:
+                    res[t] = amount_usd / STAR_PRICE_USD
+        elif _is_crypto(base_code):
+            bp = prices.get(base_code)
+            if not bp:
+                return res
+            amount_usd = amount * bp
+            for t in targets:
+                if t == base_code:
+                    res[t] = amount
+                elif _is_fiat(t):
+                    tr = Decimal("1") if t == "USD" else fiats.get(t)
+                    if tr:
+                        res[t] = amount_usd * tr
+                elif _is_crypto(t):
+                    tp = prices.get(t)
+                    if tp:
+                        res[t] = amount_usd / tp
+                elif _is_star(t) and show_star and STAR_PRICE_USD:
+                    res[t] = amount_usd / STAR_PRICE_USD
+        elif _is_star(base_code):
+            amount_usd = amount * STAR_PRICE_USD
+            for t in targets:
+                if _is_fiat(t):
+                    tr = Decimal("1") if t == "USD" else fiats.get(t)
+                    if tr:
+                        res[t] = amount_usd * tr
+                elif _is_crypto(t):
+                    tp = prices.get(t)
+                    if tp:
+                        res[t] = amount_usd / tp
+                elif _is_star(t):
+                    res[t] = amount
+        return res
+
+    def _build_output(self, amount: Decimal, base_code: str, result_map: Dict[str, Decimal], final_targets: List[str]) -> Tuple[str, List[Any]]:
+        full_p = self._to_bool(self.get_setting("full_precision", False))
+        use_g = self._to_bool(self.get_setting("use_grouping", False))
+        names = self._to_bool(self.get_setting("display_use_names", False))
+        premium = self._to_bool(self.get_setting("enable_premium_emojis", True))
+        show_star = self._to_bool(self.get_setting("show_star", True), True)
+        head = self._header_line(amount, base_code)
+        if not result_map:
+            return self._apply_markdown(head, premium)
+        fiat_rows, crypto_rows, star_rows = [], [], []
+        for t in final_targets:
+            v = result_map.get(t)
+            if v is None:
+                continue
+            try:
+                dv = Decimal(str(v))
+                if dv < 0:
+                    continue
+                v = dv
+            except Exception:
+                continue
+            flag = FLAGS.get(t, "")
+            display_name = CURRENCY_NAMES.get(t, t)
+            label = display_name if names else t
+            if _is_fiat(t):
+                fv = _format_fiat_value(v, full_precision=full_p, use_grouping=use_g) or "0"
+                if names:
+                    forms = FIAT_NAME_FORMS.get(t) or _generate_russian_forms(display_name)
+                    fiat_rows.append(f"{_wrap_mono(fv)} {flag} {_plural_form(v, forms)}".strip())
+                else:
+                    fiat_rows.append(f"{_wrap_mono(fv)} {flag} {label}".strip())
+            elif _is_crypto(t):
+                cv = _format_crypto_value(v, full_precision=full_p, code=t, use_grouping=use_g) or "0"
+                cemoji = CRYPTO_EMOJI_MAP.get(t, "")
+                crypto_rows.append(f"{_wrap_mono(cv)} {cemoji} {label}".strip())
+            elif _is_star(t) and show_star:
+                sv = _format_star_value(v, full_precision=full_p) or "0"
+                semoji = CRYPTO_EMOJI_MAP.get(STAR_CODE, "⭐")
+                star_rows.append(f"{_wrap_mono(sv)} {semoji} {label}".strip())
+        parts = list(fiat_rows)
+        has_fiat = bool(fiat_rows)
+        has_extra = bool(crypto_rows or star_rows)
+        if crypto_rows:
+            parts.append(self._crypto_header())
+            parts.extend(crypto_rows)
+        if star_rows:
+            parts.append(self._star_header())
+            parts.extend(star_rows)
+        if parts:
+            if has_fiat:
+                sep = self._separator()
+                text = head + "\n" + sep + "\n" + "\n".join(parts)
+            else:
+                text = head + "\n" + "\n".join(parts)
+        else:
+            text = head
+        final_text, md_entities = self._apply_markdown(text, premium)
+        sep_idx = -1
+        if has_fiat and parts:
+            sep_idx = final_text.find(self._separator())
+        if sep_idx == -1 and has_extra:
+            sep_idx = final_text.find(self._crypto_header())
+            if sep_idx == -1:
+                sep_idx = final_text.find(self._star_header())
+        if sep_idx != -1:
+            bq = self._make_blockquote_entity(final_text, sep_idx)
+            if bq:
+                md_entities = list(md_entities) + [bq]
+        return final_text, md_entities
+
+    def _check_no_currencies_enabled(self, show_crypto: bool, show_star: bool) -> bool:
+        enabled_fiats = self._get_enabled_fiats()
+        if len(enabled_fiats) == 0 and not show_crypto and not show_star:
+            _show_notification(_loc_msg(
+                "Выберите валюту для конвертации в настройках",
+                "Choose a currency for conversion in settings"
+            ))
+            return True
+        return False
+
+    def _process_conversion(self, account: int, content: str) -> Optional[Tuple[str, List[Any]]]:
+        try:
+            normalized = _normalize_numbers_for_parser(content)
+            self._update_currency_lists()
+            show_crypto = self._to_bool(self.get_setting("show_crypto", True), True)
+            show_star = self._to_bool(self.get_setting("show_star", True), True)
+            full_p = self._to_bool(self.get_setting("full_precision", False))
+            supported = set(SUPPORTED_CURRENCIES)
+            if show_star:
+                supported.add(STAR_CODE)
+
+            if self._check_no_currencies_enabled(show_crypto, show_star):
+                return ("__CANCEL__", [])
+
+            tokens = _tokenize_expr(normalized, supported)
+            if tokens is None:
+                return None
+
+            amt, base_code, extra = _resolve_tokens(tokens, supported)
+
+            if base_code == DIV_ZERO_SENTINEL:
+                _show_notification(_loc_msg("На ноль делить нельзя", "Cannot divide by zero"))
+                return ("__CANCEL__", [])
+
+            if base_code == MULTI_CURRENCY_MULDIV_SENTINEL:
+                _show_notification(_loc_msg(
+                    "Для умножения и деления нужно использовать одну валюту",
+                    "For multiplication and division, use one currency only"
+                ))
+                return ("__CANCEL__", [])
+
+            if base_code == '__MULTI__':
+                pairs_raw = json.loads(extra)
+                pairs = [(Decimal(str(a)), c) for a, c in pairs_raw]
+                all_codes = [c for _, c in pairs if c]
+                self._ensure_rates("USD", all_codes)
+                total_usd = Decimal('0')
+                for pair_amt, pair_cur in pairs:
+                    if pair_cur is None:
+                        return None
+                    usd_val = self._to_usd(pair_amt, pair_cur)
+                    if usd_val is None:
+                        self._ensure_rates("USD", [pair_cur])
+                        usd_val = self._to_usd(pair_amt, pair_cur)
+                    if usd_val is None:
+                        _show_notification(_loc_msg(
+                            f"Не удалось получить курс {pair_cur}",
+                            f"Could not fetch the rate for {pair_cur}"
+                        ))
+                        return None
+                    total_usd += usd_val
+                if total_usd < 0:
+                    _show_notification(_loc_msg("Результат отрицательный", "Result is negative"))
+                    return ("__CANCEL__", [])
+                amt = _clamp_to_int_max(total_usd)
+                base_code = "USD"
+            else:
+                if amt is None or base_code is None:
+                    return None
+
+            try:
+                if Decimal(str(amt)) <= 0:
+                    _show_notification(_loc_msg("Сумма должна быть больше 0", "Amount must be greater than 0"))
+                    return ("__CANCEL__", [])
+            except Exception:
+                pass
+
+            if amt > MAX_CONVERSION_AMOUNT:
+                _show_notification(_loc_msg("Сумма превышает лимит", "Amount exceeds the limit"))
+                return ("__CANCEL__", [])
+
+            if full_p and (_is_fiat(base_code) or _is_crypto(base_code)):
+                try:
+                    if abs(Decimal(str(amt))) < Decimal("0.01"):
+                        _show_notification(_loc_msg("Слишком маленькая сумма", "Amount is too small"))
+                        return ("__CANCEL__", [])
+                except Exception:
+                    pass
+
+            targets: List[str] = []
+            enabled_fiats = self._get_enabled_fiats()
+            if not targets:
+                if _is_fiat(base_code):
+                    targets = [c for c in FIAT_CODES_LIST if c != base_code and c in enabled_fiats]
+                    if show_crypto:
+                        targets += [c for c in CRYPTO_CODES_LIST if c != base_code]
+                    if show_star:
+                        targets.append(STAR_CODE)
+                elif _is_crypto(base_code):
+                    targets = [c for c in FIAT_CODES_LIST if c != base_code and c in enabled_fiats]
+                    if show_crypto:
+                        targets += [c for c in CRYPTO_CODES_LIST if c != base_code]
+                    if show_star:
+                        targets.append(STAR_CODE)
+                elif _is_star(base_code):
+                    targets = [c for c in FIAT_CODES_LIST if c in enabled_fiats]
+                    if show_crypto:
+                        targets += list(CRYPTO_CODES_LIST)
+
+            fiat_t_raw = [t for t in targets if _is_fiat(t) and t in enabled_fiats][:FIAT_LIMIT]
+            _fiat_raw_index = {c: i for i, c in enumerate(fiat_t_raw)}
+            fiat_t = sorted(
+                fiat_t_raw,
+                key=lambda c: (FIAT_REGION_ORDER.get(c, 7), _fiat_raw_index[c])
+            )
+            crypto_t = [t for t in targets if _is_crypto(t) and show_crypto][:MAX_CRYPTO_TARGETS]
+            star_t = [t for t in targets if _is_star(t)]
+            final_targets = fiat_t + crypto_t + star_t
+
+            self._ensure_rates(base_code, final_targets)
+            result_map = self._convert_all(amt, base_code, final_targets)
+
+            if not result_map and final_targets:
+                self._ensure_rates(base_code, final_targets)
+                result_map = self._convert_all(amt, base_code, final_targets)
+
+            if not result_map and final_targets:
+                _show_notification(_loc_msg(
+                    "Курсы валют временно недоступны, попробуйте позже",
+                    "Exchange rates temporarily unavailable, try again later"
+                ))
+                return None
+
+            for k in list(result_map.keys()):
+                v = result_map[k]
+                if v is not None:
+                    if v > SIGNED_INT64_MAX:
+                        result_map[k] = SIGNED_INT64_MAX
+                    elif v < -SIGNED_INT64_MAX:
+                        result_map[k] = -SIGNED_INT64_MAX
+
+            return self._build_output(amt, base_code, result_map, final_targets)
+        except Exception:
+            return None
+
+    def _apply_conv_result(self, params: Any, result: Tuple[str, List[Any]]) -> HookResult:
+        final_text, md_entities = result
+        params.message = final_text
+        params.entities = ArrayList()
+        for e in md_entities or []:
+            try:
+                params.entities.add(e.to_tlrpc_object() if hasattr(e, "to_tlrpc_object") else e)
+            except Exception:
+                try:
+                    params.entities.add(e)
+                except Exception:
+                    pass
+        return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+    def _build_flags_output(self, page: int = 1) -> Tuple[str, List[Any]]:
+        premium = self._to_bool(self.get_setting("enable_premium_emojis", True))
+        per_page = 80
+        total = len(_SORTED_FLAGS)
+        total_pages = (total + per_page - 1) // per_page
+        page = max(1, min(page, total_pages))
+        start = (page - 1) * per_page
+        end = start + per_page
+        current_flags = _SORTED_FLAGS[start:end]
+        lines = [f"🌐 **Все флаги валют — Страница {page}/{total_pages}**", ""]
+        for code, flag in current_flags:
+            name = CURRENCY_NAMES.get(code, code)
+            line = f"{flag} **{code}** — {name}"
+            lines.append(line)
+        if total_pages > 1:
+            lines.append("")
+            nav = ""
+            if page == 1:
+                nav = f"`.iflags 2` →"
+            elif page == total_pages:
+                nav = f"← `.iflags {page-1}`"
+            else:
+                nav = f"← `.iflags {page-1}`  |  `.iflags {page+1}` →"
+            if nav:
+                lines.append(nav)
+        text = "\n".join(lines)
+        return self._apply_markdown(text, premium)
+
+    def _handle_iflags_command(self, params: Any, message: str) -> HookResult:
+        try:
+            parts = message.strip().split()
+            page = 1
+            if len(parts) > 1:
+                try:
+                    page = int(parts[1])
+                except ValueError:
+                    page = 1
+            result = self._build_flags_output(page)
+            return self._apply_conv_result(params, result)
+        except Exception:
+            return HookResult(strategy=HookStrategy.CANCEL)
+
+    def _handle_api_command(self, params: Any, message: str) -> HookResult:
+        parts = message.split(None, 1)
+        body = parts[1].strip() if len(parts) > 1 else ""
+        provider_ids = {
+            "binance": EMOJI_TEMPLATES.get("🔸", "5280944517027998187"),
+            "bybit": EMOJI_TEMPLATES.get("⚫", "5330123185352353017"),
+            "okx": EMOJI_TEMPLATES.get("🔲", "5328290660246101415")
+        }
+        provider_emojis = {"binance": "🔸", "bybit": "⚫", "okx": "🔲"}
+        api_id = EMOJI_TEMPLATES.get("🌐", "5258023599419171861")
+        if not body:
+            title = _loc_msg("Выбор Api:", "API selection:")
+            lines = [
+                f"[🌐](tg://emoji?id={api_id}) {title}" if api_id else f"🌐 {title}",
+                "",
+                f"1. [{provider_emojis['binance']}](tg://emoji?id={provider_ids['binance']}) `.api Binance`",
+                f"2. [{provider_emojis['bybit']}](tg://emoji?id={provider_ids['bybit']}) `.api Bybit`",
+                f"3. [{provider_emojis['okx']}](tg://emoji?id={provider_ids['okx']}) `.api OKX`",
+                "",
+                _loc_msg("Пример команды: `.Api Bybit`", "Example command: `.Api Bybit`")
+            ]
+            md_text = "\n".join(lines)
+            try:
+                parsed = parse_markdown(md_text)
+                params.message = parsed.text
+                params.entities = ArrayList()
+                for e in getattr(parsed, "entities", []) or []:
+                    try:
+                        params.entities.add(e.to_tlrpc_object())
+                    except Exception:
+                        pass
+            except Exception:
+                params.message = md_text
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+        sel_norm = re.sub(r'[^a-z0-9]', '', body.strip().lower())
+        map_nums = {"1": "binance", "2": "bybit", "3": "okx"}
+        sel = map_nums.get(sel_norm) or (sel_norm if sel_norm in ("binance", "bybit", "okx") else None)
+        if sel:
+            try:
+                self.set_setting("price_provider", sel)
+            except Exception:
+                pass
+            def _update(p):
+                _show_notification(f"Загрузка курсов {p}")
+                self._on_provider_changed(p)
+                _show_notification(f"Курсы {p} обновлены")
+            self._executor.submit(_update, sel.capitalize())
+            return HookResult(strategy=HookStrategy.CANCEL)
+        _show_notification(_loc_msg(
+            "Недопустимый API. Доступные: Binance, Bybit, OKX",
+            "Invalid API. Available: Binance, Bybit, OKX"
+        ))
+        return HookResult(strategy=HookStrategy.CANCEL)
+
+    def on_send_message_hook(self, account: int, params: Any) -> HookResult:
+        try:
+            if not hasattr(params, "message") or not isinstance(params.message, str):
+                return HookResult()
+            message = params.message.strip()
+            if not message:
+                return HookResult()
+            first_line = message.split('\n')[0].strip()
+            if not first_line:
+                return HookResult()
+            first_line_lower = first_line.lower()
+            if first_line_lower.startswith((".api", "/api")):
+                return self._handle_api_command(params, first_line)
+            if first_line_lower.startswith((".iflags", "/iflags")):
+                return self._handle_iflags_command(params, first_line)
+            if not self._to_bool(self.get_setting("convert_enabled", True), True):
+                return HookResult()
+            if first_line.startswith("/") or first_line.startswith("."):
+                return HookResult()
+            first_char = first_line[0]
+            if first_char in "+-":
+                if len(first_line) < 2 or not first_line[1].isdigit():
+                    return HookResult()
+            elif not first_char.isdigit():
+                return HookResult()
+            if _is_decorative_currency_repeat(first_line):
+                return HookResult()
+            if not _looks_like_currency_expression(first_line):
+                return HookResult()
+            conv = self._process_conversion(account, first_line)
+            if not conv:
+                return HookResult()
+            if isinstance(conv, tuple) and conv[0] == "__CANCEL__":
+                return HookResult(strategy=HookStrategy.CANCEL)
+            return self._apply_conv_result(params, conv)
+        except Exception:
+            return HookResult()

@@ -1,0 +1,573 @@
+__id__ = "list_of_rekv"
+__name__ = "Лист реквизитов"
+__author__ = "@bandaliyev"
+__version__ = "3.0.0"
+__description__ = (
+    "Быстрая вставка реквизитов (карты, крипто-кошельки, реквизиты) в чат. "
+    "Настрой один раз в настройках плагина, затем набери символ-триггер (по умолчанию '$') "
+    "прямо в поле ввода — появится меню, из которого одним тапом выбирается нужный реквизит. "
+    "Для карт и крипто-кошельков текст формируется автоматически из отдельных полей "
+    "(валюта / банк / номер, или валюта / сеть / адрес). Реквизиты можно менять местами "
+    "стрелками вверх/вниз, а также экспортировать и импортировать все сразу через JSON."
+)
+
+__icon__ = "pus_heen/9"
+__min_version__ = "11.12.0"
+
+import json
+from typing import Any, Dict, List, Optional
+
+# Импорты exteraGram
+from base_plugin import BasePlugin, MethodHook, HookResult, HookStrategy
+from hook_utils import find_class, jarray
+from java.util import ArrayList, Arrays
+
+# Импорты UI и Android
+from ui.settings import Header, Input, Divider, Text, Selector
+from android_utils import run_on_ui_thread
+from client_utils import get_last_fragment
+from ui.bulletin import BulletinHelper
+from com.exteragram.messenger.plugins import PluginsController
+
+# Буфер обмена (для экспорта/импорта JSON)
+from android.content import ClipData, ClipboardManager, Context
+from org.telegram.messenger import ApplicationLoader
+
+# Типы реквизитов
+REQ_TYPE_CARD = 0
+REQ_TYPE_CRYPTO = 1
+REQ_TYPE_OTHER = 2
+REQ_TYPE_NAMES = ["Карта", "Крипто-кошелёк", "Другое (свой текст)"]
+REQ_TYPE_JSON_NAMES = {REQ_TYPE_CARD: "card", REQ_TYPE_CRYPTO: "crypto", REQ_TYPE_OTHER: "other"}
+REQ_TYPE_FROM_JSON = {v: k for k, v in REQ_TYPE_JSON_NAMES.items()}
+
+# Поля настроек, которые хранятся отдельно на каждый реквизит (для сдвига/удаления/свапа)
+FIELD_NAMES = ["req_type", "req_key", "req_currency", "req_bank", "req_number", "req_network", "req_address", "req_value"]
+
+
+def _default_for_field(fname: str):
+    return REQ_TYPE_CARD if fname == "req_type" else ""
+
+
+class RequisitesHook(MethodHook):
+    MAX_VALUE_DISPLAY_LENGTH = 50
+
+    def __init__(self, plugin_instance):
+        super().__init__()
+        self.plugin = plugin_instance
+
+    def before_hooked_method(self, param: Any):
+        try:
+            trigger_char = self.plugin.trigger_char_cache
+
+            # Проверка входного текста
+            text_input_cs = param.args[0]
+            if not text_input_cs or text_input_cs.length() == 0 or not trigger_char:
+                return
+
+            text_input = str(text_input_cs.toString())
+            if not text_input.startswith(trigger_char):
+                return
+
+            # --- Надежный доступ к полям Java-класса ---
+            string_class = find_class("java.lang.String").getClass()
+            mentions_adapter = param.thisObject
+
+            field_commands = mentions_adapter.getClass().getDeclaredField("searchResultCommands")
+            field_help = mentions_adapter.getClass().getDeclaredField("searchResultCommandsHelp")
+            field_delegate = mentions_adapter.getClass().getDeclaredField("delegate")
+
+            for field in [field_commands, field_help, field_delegate]:
+                field.setAccessible(True)
+
+            # Очищаем результаты по умолчанию
+            field_commands.set(mentions_adapter, ArrayList())
+            field_help.set(mentions_adapter, ArrayList())
+
+            # Поиск термина без символа-триггера
+            search_term = text_input[len(trigger_char):].lower()
+
+            keys_for_popup = []
+            values_for_help = []
+
+            # Фильтрация реквизитов (порядок = порядку в настройках)
+            for req in self.plugin.requisites_cache:
+                if search_term in req["key_lower"]:
+                    keys_for_popup.append(req["key"])
+                    value = req["value"]
+                    preview = value.replace("\n", " | ")
+                    if len(preview) > self.MAX_VALUE_DISPLAY_LENGTH:
+                        preview = preview[:self.MAX_VALUE_DISPLAY_LENGTH] + "..."
+                    values_for_help.append(preview)
+
+            if keys_for_popup:
+                def update_adapter_ui():
+                    try:
+                        java_keys = ArrayList(Arrays.asList(jarray(string_class)(keys_for_popup)))
+                        java_values_help = ArrayList(Arrays.asList(jarray(string_class)(values_for_help)))
+
+                        field_commands.set(mentions_adapter, java_keys)
+                        field_help.set(mentions_adapter, java_values_help)
+
+                        mentions_adapter.notifyDataSetChanged()
+
+                        delegate = field_delegate.get(mentions_adapter)
+                        if delegate and hasattr(delegate, "needChangePanelVisibility"):
+                            delegate.needChangePanelVisibility(True)
+
+                    except Exception as e:
+                        self.plugin.log(f"Ошибка при обновлении UI в хуке: {e}")
+
+                run_on_ui_thread(update_adapter_ui)
+                param.setResult(None)
+
+        except Exception as e:
+            self.plugin.log(f"Критическая ошибка в хуке RequisitesHook: {e}")
+
+
+class RequisitesHelperPlugin(BasePlugin):
+    def __init__(self):
+        super().__init__()
+        self.mention_hook_remover = None
+        self.requisites_cache: List[Dict[str, str]] = []
+        self.requisites_map_cache: Dict[str, str] = {}
+        self.trigger_char_cache = "$"
+
+    def on_plugin_load(self):
+        try:
+            self.add_on_send_message_hook()
+
+            char_sequence_class = find_class("java.lang.CharSequence")
+            boolean_type = find_class("java.lang.Boolean").TYPE
+            int_type = find_class("java.lang.Integer").TYPE
+            array_list_class = find_class("java.util.ArrayList")
+
+            mentions_adapter_class = find_class("org.telegram.ui.Adapters.MentionsAdapter").getClass()
+            method_to_hook = mentions_adapter_class.getDeclaredMethod(
+                "searchUsernameOrHashtag",
+                char_sequence_class,
+                int_type,
+                array_list_class,
+                boolean_type,
+                boolean_type
+            )
+
+            self.mention_hook_remover = self.hook_method(method_to_hook, RequisitesHook(self), priority=100)
+            self._update_all_caches()
+
+            if self.mention_hook_remover:
+                self.log("Плагин реквизитов (режим меню) успешно загружен!")
+            else:
+                self.log("Не удалось установить хук на MentionsAdapter. Проверьте сигнатуру метода.")
+        except Exception as e:
+            self.log(f"Ошибка при загрузке плагина: {e}")
+            BulletinHelper.show_error(f"Ошибка загрузки реквизитов: {e.__class__.__name__}")
+
+    def on_plugin_unload(self):
+        if self.mention_hook_remover:
+            self.mention_hook_remover.unhook()
+            self.mention_hook_remover = None
+            self.log("Хук MentionsAdapter успешно удален.")
+
+    def on_send_message_hook(self, account: int, params: Any) -> HookResult:
+        if not hasattr(params, 'message') or not isinstance(params.message, str):
+            return HookResult()
+
+        message_text = params.message.strip()
+        full_value = self.requisites_map_cache.get(message_text)
+
+        if full_value is not None:
+            params.message = full_value
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+
+        return HookResult()
+
+    # ------------------------------------------------------------------
+    # Формирование текста реквизита из структурированных полей
+    # ------------------------------------------------------------------
+    def _build_value(self, i: int) -> str:
+        req_type = self.get_setting(f"req_type_{i}", REQ_TYPE_CARD)
+
+        if req_type == REQ_TYPE_CARD:
+            currency = self.get_setting(f"req_currency_{i}", "").strip()
+            bank = self.get_setting(f"req_bank_{i}", "").strip()
+            number = self.get_setting(f"req_number_{i}", "").strip()
+            if not number:
+                return ""
+            lines = []
+            meta = " | ".join(p for p in [f"Валюта: {currency}" if currency else "", f"Банк: {bank}" if bank else ""] if p)
+            if meta:
+                lines.append(meta)
+            lines.append(f"Номер: {number}")
+            return "\n".join(lines)
+
+        if req_type == REQ_TYPE_CRYPTO:
+            currency = self.get_setting(f"req_currency_{i}", "").strip()
+            network = self.get_setting(f"req_network_{i}", "").strip()
+            address = self.get_setting(f"req_address_{i}", "").strip()
+            if not address:
+                return ""
+            lines = []
+            meta = " | ".join(p for p in [f"Валюта: {currency}" if currency else "", f"Сеть: {network}" if network else ""] if p)
+            if meta:
+                lines.append(meta)
+            lines.append(f"Адрес: {address}")
+            return "\n".join(lines)
+
+        return self.get_setting(f"req_value_{i}", "").strip()
+
+    def _update_all_caches(self):
+        self.trigger_char_cache = self.get_setting("trigger_char", "$").strip()
+
+        new_cache_list = []
+        new_cache_map = {}
+        count = self.get_setting("requisite_count", 1)
+
+        for i in range(1, count + 1):
+            key = self.get_setting(f"req_key_{i}", "").strip()
+            value = self._build_value(i)
+            if key and value:
+                new_cache_list.append({
+                    "key": key,
+                    "key_lower": key.lower(),
+                    "value": value
+                })
+                new_cache_map[key] = value
+
+        self.requisites_cache = new_cache_list
+        self.requisites_map_cache = new_cache_map
+        self.log(f"Кэш обновлен. Триггер: '{self.trigger_char_cache}', Реквизитов: {len(self.requisites_cache)}")
+
+    def _refresh_settings_page(self):
+        def action():
+            try:
+                PluginsController.getInstance().loadPluginSettings(__id__)
+            except Exception as e:
+                self.log(f"loadPluginSettings не сработал: {e}")
+                try:
+                    fragment = get_last_fragment()
+                    if fragment and hasattr(fragment, "rebuildAllFragments"):
+                        fragment.rebuildAllFragments(True)
+                except Exception as e2:
+                    self.log(f"Не удалось обновить страницу настроек: {e2}")
+        run_on_ui_thread(action)
+
+    def _on_field_change(self, _=None):
+        self._update_all_caches()
+
+    def _on_type_change(self, index_val, i):
+        self.set_setting(f"req_type_{i}", index_val)
+        self._update_all_caches()
+        self._refresh_settings_page()
+
+    # ------------------------------------------------------------------
+    # Чтение/запись/перестановка реквизитов по индексу
+    # ------------------------------------------------------------------
+    def _read_req(self, i: int) -> Dict[str, Any]:
+        return {fname: self.get_setting(f"{fname}_{i}", _default_for_field(fname)) for fname in FIELD_NAMES}
+
+    def _write_req(self, i: int, data: Dict[str, Any]):
+        for fname in FIELD_NAMES:
+            self.set_setting(f"{fname}_{i}", data.get(fname, _default_for_field(fname)))
+
+    def _swap_requisites(self, i: int, j: int):
+        count = self.get_setting("requisite_count", 1)
+        if i < 1 or j < 1 or i > count or j > count:
+            return
+        data_i = self._read_req(i)
+        data_j = self._read_req(j)
+        self._write_req(i, data_j)
+        self._write_req(j, data_i)
+        self._update_all_caches()
+        self._refresh_settings_page()
+
+    def _move_up(self, i: int):
+        self._swap_requisites(i, i - 1)
+
+    def _move_down(self, i: int):
+        self._swap_requisites(i, i + 1)
+
+    def _add_requisite(self):
+        count = self.get_setting("requisite_count", 1)
+        self.set_setting("requisite_count", count + 1)
+        self.set_setting(f"req_type_{count + 1}", REQ_TYPE_CARD)
+        self._update_all_caches()
+        self._refresh_settings_page()
+
+    def _remove_requisite(self, index_to_remove):
+        count = self.get_setting("requisite_count", 1)
+
+        if count <= 1 and index_to_remove == 1:
+            self._write_req(1, {})
+            self.set_setting("requisite_count", 1)
+        else:
+            for i in range(index_to_remove, count):
+                self._write_req(i, self._read_req(i + 1))
+            self._write_req(count, {})
+            self.set_setting("requisite_count", count - 1)
+
+        self._update_all_caches()
+        self._refresh_settings_page()
+
+    # ------------------------------------------------------------------
+    # Буфер обмена
+    # ------------------------------------------------------------------
+    def _copy_to_clipboard(self, text: str, label: str = "Реквизиты JSON") -> bool:
+        try:
+            context = ApplicationLoader.applicationContext
+            clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+            clip = ClipData.newPlainText(label, text)
+            clipboard.setPrimaryClip(clip)
+            return True
+        except Exception as e:
+            self.log(f"Не удалось скопировать в буфер обмена: {e}")
+            return False
+
+    def _paste_from_clipboard(self) -> Optional[str]:
+        try:
+            context = ApplicationLoader.applicationContext
+            clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+            if not clipboard.hasPrimaryClip():
+                return None
+            clip = clipboard.getPrimaryClip()
+            if clip.getItemCount() == 0:
+                return None
+            item = clip.getItemAt(0)
+            char_seq = item.getText()
+            return str(char_seq) if char_seq else None
+        except Exception as e:
+            self.log(f"Не удалось прочитать буфер обмена: {e}")
+            return None
+
+    # ------------------------------------------------------------------
+    # Экспорт / импорт JSON
+    # ------------------------------------------------------------------
+    def _requisites_to_json_list(self) -> list:
+        count = self.get_setting("requisite_count", 1)
+        result = []
+        for i in range(1, count + 1):
+            key = self.get_setting(f"req_key_{i}", "").strip()
+            req_type = self.get_setting(f"req_type_{i}", REQ_TYPE_CARD)
+            if not key:
+                continue
+            entry = {"key": key, "type": REQ_TYPE_JSON_NAMES.get(req_type, "other")}
+            if req_type == REQ_TYPE_CARD:
+                entry["currency"] = self.get_setting(f"req_currency_{i}", "").strip()
+                entry["bank"] = self.get_setting(f"req_bank_{i}", "").strip()
+                entry["number"] = self.get_setting(f"req_number_{i}", "").strip()
+            elif req_type == REQ_TYPE_CRYPTO:
+                entry["currency"] = self.get_setting(f"req_currency_{i}", "").strip()
+                entry["network"] = self.get_setting(f"req_network_{i}", "").strip()
+                entry["address"] = self.get_setting(f"req_address_{i}", "").strip()
+            else:
+                entry["value"] = self.get_setting(f"req_value_{i}", "").strip()
+            result.append(entry)
+        return result
+
+    def _export_json(self, _=None):
+        data = self._requisites_to_json_list()
+        if not data:
+            BulletinHelper.show_error("Нет ни одного заполненного реквизита для экспорта.")
+            return
+        text = json.dumps(data, ensure_ascii=False, indent=2)
+        copied = self._copy_to_clipboard(text, "Реквизиты JSON")
+        self.set_setting("export_json_preview", text)
+        self._refresh_settings_page()
+        if copied:
+            BulletinHelper.show_success("JSON скопирован в буфер обмена. Также сохранён ниже в поле 'Экспорт (JSON)' — можно скопировать вручную.")
+        else:
+            BulletinHelper.show_info("Не удалось скопировать автоматически. JSON сохранён в поле 'Экспорт (JSON)' ниже — скопируй его вручную (долгий тап -> Выделить всё -> Копировать).")
+
+    def _import_json(self, _=None):
+        raw = self.get_setting("import_json", "").strip()
+
+        if not raw:
+            pasted = self._paste_from_clipboard()
+            if pasted:
+                raw = pasted.strip()
+
+        if not raw:
+            BulletinHelper.show_error("Вставь JSON в поле 'Импорт (JSON)' перед импортом.")
+            return
+
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, list):
+                raise ValueError("Ожидался список реквизитов (JSON-массив).")
+        except Exception as e:
+            BulletinHelper.show_error(f"Некорректный JSON: {e}")
+            return
+
+        valid_entries = []
+        for entry in data:
+            if not isinstance(entry, dict):
+                continue
+            key = str(entry.get("key", "")).strip()
+            type_str = str(entry.get("type", "card")).strip().lower()
+            if not key or type_str not in REQ_TYPE_FROM_JSON:
+                continue
+            valid_entries.append((key, REQ_TYPE_FROM_JSON[type_str], entry))
+
+        if not valid_entries:
+            BulletinHelper.show_error("В JSON не найдено ни одного корректного реквизита (нужны поля 'key' и 'type').")
+            return
+
+        old_count = self.get_setting("requisite_count", 1)
+        new_count = len(valid_entries)
+
+        for idx, (key, req_type, entry) in enumerate(valid_entries, start=1):
+            self.set_setting(f"req_key_{idx}", key)
+            self.set_setting(f"req_type_{idx}", req_type)
+            self.set_setting(f"req_currency_{idx}", str(entry.get("currency", "")).strip())
+            self.set_setting(f"req_bank_{idx}", str(entry.get("bank", "")).strip())
+            self.set_setting(f"req_number_{idx}", str(entry.get("number", "")).strip())
+            self.set_setting(f"req_network_{idx}", str(entry.get("network", "")).strip())
+            self.set_setting(f"req_address_{idx}", str(entry.get("address", "")).strip())
+            self.set_setting(f"req_value_{idx}", str(entry.get("value", "")).strip())
+
+        # Чистим "хвост" от старого, более длинного списка
+        for idx in range(new_count + 1, old_count + 1):
+            self._write_req(idx, {})
+
+        self.set_setting("requisite_count", new_count)
+        self.set_setting("import_json", "")
+        self._update_all_caches()
+        self._refresh_settings_page()
+        BulletinHelper.show_success(f"Импортировано реквизитов: {new_count}.")
+
+    # ------------------------------------------------------------------
+    # UI настроек
+    # ------------------------------------------------------------------
+    def create_settings(self):
+        settings_list = [
+            Header(text="Помощник по реквизитам"),
+            Input(
+                key="trigger_char", text="Символ-триггер", default="$", icon="msg_edit",
+                subtext="Символ, при вводе которого появится меню с реквизитами.",
+                on_change=self._on_field_change
+            ),
+            Divider(text=(
+                "Как пользоваться: в поле ввода сообщения напиши символ-триггер и часть названия "
+                "(например '$usdt') — появится всплывающее меню, тапни по нужному пункту. "
+                "Название вставится в поле ввода, а при отправке сообщения автоматически заменится "
+                "на полный текст реквизита.\n\n"
+                "Чтобы обновить плагин на новую версию, просто установи новый файл поверх старого — "
+                "id плагина не меняется, поэтому все твои реквизиты сохранятся, переустанавливать "
+                "с нуля не нужно."
+            ))
+        ]
+
+        requisite_count = self.get_setting("requisite_count", 1)
+
+        for i in range(1, requisite_count + 1):
+            key_val = self.get_setting(f"req_key_{i}", "").strip()
+            req_type = self.get_setting(f"req_type_{i}", REQ_TYPE_CARD)
+
+            settings_list.append(Header(text=f"Реквизит #{i} ({key_val if key_val else 'новый'})"))
+
+            settings_list.append(
+                Input(
+                    key=f"req_key_{i}", text="Название команды (для триггера)", default="",
+                    icon="msg_edit", subtext="Например: uah, usd, usdt — то, что набирается после символа-триггера.",
+                    on_change=self._on_field_change
+                )
+            )
+
+            settings_list.append(
+                Selector(
+                    key=f"req_type_{i}",
+                    text="Тип реквизита",
+                    default=req_type,
+                    items=REQ_TYPE_NAMES,
+                    icon="msg_folders",
+                    on_change=lambda idx, index=i: self._on_type_change(idx, index)
+                )
+            )
+
+            if req_type == REQ_TYPE_CARD:
+                settings_list.extend([
+                    Input(key=f"req_currency_{i}", text="Валюта", default="", icon="msg_coins", subtext="Например: UAH, USD, EUR", on_change=self._on_field_change),
+                    Input(key=f"req_bank_{i}", text="Банк / платёжная система", default="", icon="msg_channel", subtext="Например: Monobank (Visa)", on_change=self._on_field_change),
+                    Input(key=f"req_number_{i}", text="Номер карты", default="", icon="msg_pay", on_change=self._on_field_change),
+                ])
+            elif req_type == REQ_TYPE_CRYPTO:
+                settings_list.extend([
+                    Input(key=f"req_currency_{i}", text="Валюта", default="", icon="msg_coins", subtext="Например: USDT, BTC, ETH", on_change=self._on_field_change),
+                    Input(key=f"req_network_{i}", text="Сеть", default="", icon="msg_link2", subtext="Например: TRC-20 (TRX), ERC-20, BEP-20", on_change=self._on_field_change),
+                    Input(key=f"req_address_{i}", text="Адрес кошелька", default="", icon="msg_pay", on_change=self._on_field_change),
+                ])
+            else:
+                settings_list.append(
+                    Input(key=f"req_value_{i}", text="Значение (что будет вставлено)", default="", icon="msg_sendfile", on_change=self._on_field_change)
+                )
+
+            preview = self._build_value(i)
+            if preview:
+                settings_list.append(Divider(text="Предпросмотр:\n" + preview))
+
+            # Перемещение реквизита вверх/вниз
+            if i > 1:
+                settings_list.append(
+                    Text(text="Переместить вверх", icon="msg_arrow_up", on_click=lambda view, index=i: self._move_up(index))
+                )
+            if i < requisite_count:
+                settings_list.append(
+                    Text(text="Переместить вниз", icon="msg_arrow_down", on_click=lambda view, index=i: self._move_down(index))
+                )
+
+            settings_list.append(
+                Text(
+                    text="Удалить этот реквизит",
+                    on_click=lambda view, index=i: self._remove_requisite(index),
+                    red=True, icon="msg_delete"
+                )
+            )
+            settings_list.append(Divider())
+
+        settings_list.append(
+            Text(
+                text="Добавить реквизит",
+                on_click=lambda view: self._add_requisite(),
+                accent=True, icon="filled_add_photo_remix"
+            )
+        )
+
+        # --- Экспорт / импорт JSON ---
+        settings_list.append(Header(text="Экспорт / импорт (JSON)"))
+        settings_list.append(
+            Text(
+                text="Экспортировать все реквизиты в JSON",
+                icon="msg_copy",
+                accent=True,
+                on_click=self._export_json
+            )
+        )
+        export_preview = self.get_setting("export_json_preview", "")
+        if export_preview:
+            settings_list.append(
+                Input(
+                    key="export_json_preview", text="Экспорт (JSON)", default="",
+                    icon="msg_media", subtext="Результат последнего экспорта. Долгий тап -> Выделить всё -> Копировать.",
+                )
+            )
+        settings_list.append(Divider())
+        settings_list.append(
+            Input(
+                key="import_json", text="Импорт (JSON)", default="",
+                icon="msg_paste", subtext="Вставь сюда JSON-массив реквизитов и нажми 'Импортировать' ниже. Заменит текущий список.",
+            )
+        )
+        settings_list.append(
+            Text(
+                text="Импортировать реквизиты из JSON",
+                icon="msg_download",
+                accent=True,
+                on_click=self._import_json
+            )
+        )
+        settings_list.append(Divider(text=(
+            "Формат JSON: список объектов с полями key, type (card/crypto/other) и соответствующими "
+            "полями (currency/bank/number для card, currency/network/address для crypto, value для other)."
+        )))
+
+        return settings_list

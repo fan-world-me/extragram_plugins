@@ -1,0 +1,1001 @@
+#################
+#
+# Smart Downloader by @whyfantiq
+# t.me/whyfantiq
+#
+#################
+
+import os
+import re
+import time
+import traceback
+from typing import Any, Dict, List, Optional
+
+from base_plugin import BasePlugin, HookResult, HookStrategy, MenuItemData, MenuItemType
+from ui.settings import Header, Switch, Input
+from ui.bulletin import BulletinHelper
+from android_utils import log, run_on_ui_thread
+from client_utils import run_on_queue, send_video, get_last_fragment, PLUGINS_QUEUE
+from file_utils import get_videos_dir, ensure_dir_exists, delete_file
+
+__id__ = "smartdowloader_plugin"
+__name__ = "Smart Downloader"
+__description__ = (
+    "**Скачивает видео с YouTube, TikTok и Reels**\n\n"
+    "**Использование:**\n"
+    "Нажми на сообщения -> Плагины -> Скачать видео (сохраняет в галерею)\n\n"
+    "**Команды:**\n"
+    ".dload <ссылка> — скачать в галерею\n"
+    ".sdload <ссылка> — скачать и отправить в чат"
+)
+__author__ = "@whyfantiq"
+__version__ = "1.0 [beta]"
+__icon__ = "whyPlugins/1"
+__min_version__ = "11.12.1"
+__requirements__ = ["yt-dlp"]
+
+URL_RE = re.compile(r"(https?://[^\s]+)")
+SUPPORTED_HOSTS = (
+    "youtube.com",
+    "youtu.be",
+    "m.youtube.com",
+    "tiktok.com",
+    "vm.tiktok.com",
+    "vt.tiktok.com",
+    "instagram.com",
+)
+
+DEFAULT_FOLDER = "SmartDownloader"
+
+MAX_INSTANCES_TRIED = 8
+PER_REQUEST_TIMEOUT = 12
+
+COBALT_INSTANCE_LIST_URL = "https://instances.cobalt.best/api"
+
+FALLBACK_COBALT_INSTANCES = [
+    "https://co.wuk.sh",
+    "https://cobalt-api.hyper.lol",
+    "https://capi.oak.li",
+    "https://cobalt.api.timelessnesses.me",
+    "https://api-dl.cgm.rs",
+    "https://co.tskau.team",
+    "https://cobalt.synzr.space",
+    "https://api.co.rooot.gay",
+]
+
+INVIDIOUS_INSTANCE_LIST_URL = "https://api.invidious.io/instances.json"
+
+FALLBACK_INVIDIOUS_INSTANCES = [
+    "https://yewtu.be",
+    "https://invidious.nerdvpn.de",
+    "https://inv.nadeko.net",
+    "https://invidious.f5.si",
+]
+
+PIPED_INSTANCE_LIST_URL = "https://piped-instances.kavin.rocks/"
+
+FALLBACK_PIPED_INSTANCES = [
+    "https://pipedapi.kavin.rocks",
+    "https://pipedapi-libre.kavin.rocks",
+    "https://pipedapi.adminforge.de",
+    "https://api.piped.yt",
+    "https://pipedapi.drgns.space",
+    "https://pipedapi.owo.si",
+]
+
+def _clean_url(raw: str) -> str:
+    return raw.rstrip(").,!?…\"'”»")
+
+def find_supported_url(text: Optional[str]) -> Optional[str]:
+    if not text:
+        return None
+    for candidate in URL_RE.findall(text):
+        url = _clean_url(candidate)
+        for host in SUPPORTED_HOSTS:
+            if host in url:
+                return url
+    return None
+
+def _get_app_context():
+    try:
+        from org.telegram.messenger import ApplicationLoader
+        return ApplicationLoader.applicationContext
+    except Exception:
+        return None
+
+def _mobile_headers() -> Dict[str, str]:
+    return {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        ),
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+def _json_api_headers() -> Dict[str, str]:
+    return {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "SmartDownloaderExteraPlugin/2.1 (+https://github.com)",
+    }
+
+def _safe_json(resp, source: str) -> Any:
+    content_type = (resp.headers.get("Content-Type") or "").lower()
+    body = resp.text or ""
+
+    if "json" in content_type:
+        try:
+            return resp.json()
+        except Exception:
+            pass
+
+    if resp.status_code >= 400:
+        snippet = body.strip().replace("\n", " ")[:80]
+        if snippet and "json" not in content_type:
+            raise RuntimeError(f"{source} вернул ошибку HTTP {resp.status_code}: {snippet}")
+        raise RuntimeError(f"{source} вернул ошибку HTTP {resp.status_code}.")
+
+    if not body.strip():
+        raise RuntimeError(f"{source} вернул пустой ответ (возможно, сервер перегружен или блокирует запрос).")
+    if "<html" in body.lower() or "cf-" in body.lower() or "turnstile" in body.lower():
+        raise RuntimeError(f"{source} требует проверку через капчу/Cloudflare и недоступен для прямых запросов.")
+
+    snippet = body.strip().replace("\n", " ")[:80]
+    raise RuntimeError(f"{source} вернул не JSON-ответ: {snippet}")
+
+def _resolve_short_redirect(url: str) -> Optional[str]:
+    try:
+        import requests
+
+        headers = _mobile_headers()
+        resp = requests.head(url, headers=headers, allow_redirects=True, timeout=15)
+        final_url = resp.url
+        if not final_url or final_url == url:
+            resp = requests.get(url, headers=headers, allow_redirects=True, timeout=15, stream=True)
+            final_url = resp.url
+        return final_url if final_url and final_url != url else None
+    except Exception as e:
+        log(f"[SmartDownloader] redirect resolve failed for {url}: {e}")
+        return None
+
+def _download_tiktok_via_mirror(url: str, out_dir: str) -> Optional[str]:
+    try:
+        import requests
+
+        headers = _mobile_headers()
+        resp = requests.get(
+            "https://www.tikwm.com/api/",
+            params={"url": url, "hd": 1},
+            headers=headers,
+            timeout=20,
+        )
+        data = resp.json()
+        if data.get("code") != 0:
+            log(f"[SmartDownloader] tikwm API error: {data.get('msg')}")
+            return None
+
+        payload = data.get("data") or {}
+        play_url = payload.get("hdplay") or payload.get("play")
+        if not play_url:
+            return None
+        if play_url.startswith("/"):
+            play_url = "https://www.tikwm.com" + play_url
+
+        ts = int(time.time() * 1000)
+        filepath = os.path.join(out_dir, f"sd_{ts}.mp4")
+
+        with requests.get(play_url, headers=headers, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            with open(filepath, "wb") as f:
+                for chunk in r.iter_content(chunk_size=64 * 1024):
+                    if chunk:
+                        f.write(chunk)
+
+        if os.path.exists(filepath) and os.path.getsize(filepath) > 0:
+            return filepath
+        return None
+    except Exception as e:
+        log(f"[SmartDownloader] tikwm mirror failed: {e}")
+        return None
+
+class ContentUnavailableError(RuntimeError):
+    pass
+
+_COBALT_CONTENT_ERRORS = {
+    "error.api.content.video.unavailable": "Видео недоступно: удалено, приватное или заблокировано.",
+    "error.api.content.video.private": "Видео приватное — доступ к нему закрыт автором.",
+    "error.api.content.post.unavailable": "Пост недоступен: удалён, приватный или заблокирован в вашем регионе.",
+    "error.api.content.short.unavailable": "Видео недоступно.",
+    "error.api.link.invalid": "Ссылка недействительна. Проверьте её и попробуйте снова.",
+    "error.api.link.unsupported": "Эта ссылка не поддерживается сервисом скачивания.",
+}
+
+_COBALT_SERVER_ERRORS = {
+    "error.api.auth.turnstile.missing": "требует прохождение капчи (Turnstile)",
+    "error.api.auth.turnstile.invalid": "недействительный токен капчи (Turnstile)",
+    "error.api.auth.jwt.missing": "требует авторизацию (JWT)",
+    "error.api.auth.jwt.invalid": "недействительный токен авторизации",
+    "error.api.auth.key.missing": "требует API-ключ",
+    "error.api.auth.key.invalid": "недействительный API-ключ",
+    "error.api.rate_exceeded": "превышен лимит запросов на этом сервере",
+    "error.api.service.unsupported": "не поддерживает этот сервис",
+    "error.api.service.disabled": "сервис временно отключён на этом сервере",
+}
+
+def _download_direct_file(direct_url: str, out_dir: str, filename_hint: Optional[str] = None,
+                           extra_headers: Optional[Dict[str, str]] = None) -> str:
+    import requests
+
+    ext = ".mp4"
+    if filename_hint and "." in filename_hint:
+        candidate_ext = "." + filename_hint.rsplit(".", 1)[-1].lower()
+        if 1 < len(candidate_ext) <= 6 and candidate_ext[1:].isalnum():
+            ext = candidate_ext
+
+    headers = _mobile_headers()
+    if extra_headers:
+        headers.update(extra_headers)
+
+    ts = int(time.time() * 1000)
+    filepath = os.path.join(out_dir, f"sd_{ts}{ext}")
+
+    with requests.get(direct_url, headers=headers, stream=True, timeout=90) as r:
+        r.raise_for_status()
+        with open(filepath, "wb") as f:
+            for chunk in r.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    f.write(chunk)
+
+    if not (os.path.exists(filepath) and os.path.getsize(filepath) > 0):
+        raise RuntimeError("Скачанный файл пуст или не был создан.")
+
+    return filepath
+
+def _fetch_cobalt_instances(service: str) -> List[str]:
+    import requests
+
+    candidates: List[Any] = []
+    try:
+        resp = requests.get(COBALT_INSTANCE_LIST_URL, headers=_json_api_headers(), timeout=PER_REQUEST_TIMEOUT)
+        data = _safe_json(resp, "Список cobalt-инстансов")
+        if isinstance(data, dict):
+            data = data.get("instances") or []
+        for item in data:
+            try:
+                online = item.get("online")
+                is_online = bool(online.get("api")) if isinstance(online, dict) else bool(online)
+                if not is_online:
+                    continue
+                services = item.get("services") or {}
+                if services.get(service) is not True:
+                    continue
+                api_host = item.get("api")
+                if not api_host:
+                    continue
+                protocol = item.get("protocol") or "https"
+                score = item.get("score") or 0
+                candidates.append((score, f"{protocol}://{api_host}"))
+            except Exception:
+                continue
+    except Exception as e:
+        log(f"[SmartDownloader] failed to fetch cobalt instance list: {e}")
+
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    urls = [u for _, u in candidates]
+
+    for fallback in FALLBACK_COBALT_INSTANCES:
+        if fallback not in urls:
+            urls.append(fallback)
+
+    return urls[:MAX_INSTANCES_TRIED]
+
+def _cobalt_request(base_url: str, url: str) -> Dict[str, Optional[str]]:
+    import requests
+
+    payload = {
+        "url": url,
+        "videoQuality": "1080",
+        "youtubeVideoCodec": "h264",
+        "downloadMode": "auto",
+        "filenameStyle": "basic",
+    }
+
+    resp = requests.post(
+        base_url.rstrip("/") + "/",
+        json=payload,
+        headers=_json_api_headers(),
+        timeout=PER_REQUEST_TIMEOUT,
+    )
+
+    data = _safe_json(resp, f"Сервер {base_url}")
+    status = data.get("status")
+
+    if status in ("tunnel", "redirect"):
+        media_url = data.get("url")
+        if not media_url:
+            raise RuntimeError(f"Сервер {base_url} не вернул ссылку на файл.")
+        return {"url": media_url, "filename": data.get("filename")}
+
+    if status == "local-processing":
+        tunnels = data.get("tunnel") or []
+        if not tunnels:
+            raise RuntimeError("Сервер вернул файл в формате, требующем локальной обработки.")
+        output = data.get("output") or {}
+        return {"url": tunnels[0], "filename": output.get("filename")}
+
+    if status == "picker":
+        picker = data.get("picker") or []
+        video_item = next((p for p in picker if p.get("type") == "video"), None)
+        if video_item is None and picker:
+            video_item = picker[0]
+        if not video_item or not video_item.get("url"):
+            raise RuntimeError("Не удалось получить видео из карусели.")
+        return {"url": video_item["url"], "filename": None}
+
+    if status == "error":
+        err = data.get("error") or {}
+        code = err.get("code", "")
+
+        content_text = _COBALT_CONTENT_ERRORS.get(code)
+        if content_text:
+            raise ContentUnavailableError(content_text)
+
+        server_text = _COBALT_SERVER_ERRORS.get(code)
+        if server_text:
+            raise RuntimeError(f"Сервер {base_url} {server_text}.")
+
+        raise RuntimeError(f"Сервер {base_url} вернул ошибку: {code or 'неизвестная ошибка'}.")
+
+    raise RuntimeError(f"Неизвестный статус ответа сервера {base_url}: {status}")
+
+def _download_via_cobalt(url: str, service: str, out_dir: str) -> str:
+    instances = _fetch_cobalt_instances(service)
+    if not instances:
+        raise RuntimeError("Нет доступных cobalt-серверов.")
+
+    last_error: Optional[Exception] = None
+    for base in instances:
+        try:
+            resolved = _cobalt_request(base, url)
+            return _download_direct_file(resolved["url"], out_dir, resolved.get("filename"))
+        except ContentUnavailableError:
+            raise
+        except Exception as e:
+            last_error = e
+            log(f"[SmartDownloader] cobalt instance {base} failed: {e}")
+            continue
+
+    raise last_error if last_error else RuntimeError("Все cobalt-серверы временно недоступны.")
+
+_YOUTUBE_ID_RE = re.compile(r"(?:v=|/shorts/|youtu\.be/|/embed/|/live/)([A-Za-z0-9_-]{11})")
+
+def _extract_youtube_id(url: str) -> Optional[str]:
+    m = _YOUTUBE_ID_RE.search(url)
+    return m.group(1) if m else None
+
+def _fetch_invidious_instances() -> List[str]:
+    import requests
+
+    urls: List[str] = []
+    try:
+        resp = requests.get(
+            INVIDIOUS_INSTANCE_LIST_URL,
+            params={"sort_by": "type,users"},
+            headers=_json_api_headers(),
+            timeout=PER_REQUEST_TIMEOUT,
+        )
+        data = _safe_json(resp, "Список invidious-инстансов")
+        for entry in data:
+            try:
+                domain, info = entry[0], entry[1]
+                if info.get("type") != "https":
+                    continue
+                if info.get("api") is False:
+                    continue
+                urls.append(f"https://{domain}")
+            except Exception:
+                continue
+    except Exception as e:
+        log(f"[SmartDownloader] failed to fetch invidious instance list: {e}")
+
+    for fallback in FALLBACK_INVIDIOUS_INSTANCES:
+        if fallback not in urls:
+            urls.append(fallback)
+
+    return urls[:MAX_INSTANCES_TRIED]
+
+def _download_via_invidious(url: str, out_dir: str) -> str:
+    video_id = _extract_youtube_id(url)
+    if not video_id:
+        raise RuntimeError("Не удалось определить ID видео YouTube.")
+
+    import requests
+
+    instances = _fetch_invidious_instances()
+    if not instances:
+        raise RuntimeError("Нет доступных invidious-серверов.")
+
+    last_error: Optional[Exception] = None
+    for base in instances:
+        try:
+            resp = requests.get(
+                f"{base}/api/v1/videos/{video_id}",
+                params={"local": "true"},
+                headers=_mobile_headers(),
+                timeout=PER_REQUEST_TIMEOUT,
+            )
+            data = _safe_json(resp, f"{base}")
+            if data.get("error"):
+                raise RuntimeError(str(data.get("error")))
+
+            streams = data.get("formatStreams") or []
+            if not streams:
+                raise RuntimeError(f"{base} не вернул доступных потоков видео.")
+
+            def _resolution_value(stream: Dict[str, Any]) -> int:
+                digits = re.sub(r"\D", "", stream.get("resolution") or "0")
+                try:
+                    return int(digits) if digits else 0
+                except Exception:
+                    return 0
+
+            best = sorted(streams, key=_resolution_value, reverse=True)[0]
+            media_url = best.get("url")
+            if not media_url:
+                raise RuntimeError(f"{base} не вернул ссылку на видеопоток.")
+
+            filename_hint = f"{video_id}.{best.get('container', 'mp4')}"
+            return _download_direct_file(media_url, out_dir, filename_hint)
+        except Exception as e:
+            last_error = e
+            log(f"[SmartDownloader] invidious instance {base} failed: {e}")
+            continue
+
+    raise last_error if last_error else RuntimeError("Все invidious-серверы временно недоступны.")
+
+def _fetch_piped_instances() -> List[str]:
+    import requests
+
+    urls: List[str] = []
+    try:
+        resp = requests.get(
+            PIPED_INSTANCE_LIST_URL,
+            headers=_json_api_headers(),
+            timeout=PER_REQUEST_TIMEOUT,
+        )
+        data = _safe_json(resp, "Список piped-инстансов")
+        for entry in data:
+            try:
+                api_url = entry.get("api_url") if isinstance(entry, dict) else None
+                if api_url:
+                    urls.append(api_url.rstrip("/"))
+            except Exception:
+                continue
+    except Exception as e:
+        log(f"[SmartDownloader] failed to fetch piped instance list: {e}")
+
+    for fallback in FALLBACK_PIPED_INSTANCES:
+        if fallback not in urls:
+            urls.append(fallback)
+
+    return urls[:MAX_INSTANCES_TRIED]
+
+def _download_via_piped(url: str, out_dir: str) -> str:
+    video_id = _extract_youtube_id(url)
+    if not video_id:
+        raise RuntimeError("Не удалось определить ID видео YouTube.")
+
+    import requests
+
+    instances = _fetch_piped_instances()
+    if not instances:
+        raise RuntimeError("Нет доступных piped-серверов.")
+
+    last_error: Optional[Exception] = None
+    for base in instances:
+        try:
+            resp = requests.get(
+                f"{base}/streams/{video_id}",
+                headers=_mobile_headers(),
+                timeout=PER_REQUEST_TIMEOUT,
+            )
+            data = _safe_json(resp, f"{base}")
+            if data.get("error"):
+                raise RuntimeError(str(data.get("error")))
+
+            video_streams = data.get("videoStreams") or []
+            progressive = [s for s in video_streams if s.get("url") and not s.get("videoOnly", True)]
+            if not progressive:
+                raise RuntimeError(f"{base} отдаёт только раздельные видео/аудио потоки (нужна склейка).")
+
+            def _quality_value(stream: Dict[str, Any]) -> int:
+                digits = re.sub(r"\D", "", stream.get("quality") or "0")
+                try:
+                    return int(digits) if digits else 0
+                except Exception:
+                    return 0
+
+            best = sorted(progressive, key=_quality_value, reverse=True)[0]
+            media_url = best["url"]
+
+            filename_hint = f"{video_id}.mp4"
+            return _download_direct_file(media_url, out_dir, filename_hint)
+        except Exception as e:
+            last_error = e
+            log(f"[SmartDownloader] piped instance {base} failed: {e}")
+            continue
+
+    raise last_error if last_error else RuntimeError("Все piped-серверы временно недоступны.")
+
+def _download_via_ytdlp(url: str, out_dir: str) -> str:
+    try:
+        import yt_dlp
+    except ImportError as e:
+        raise RuntimeError(f"yt-dlp недоступен в окружении плагина ({e}).")
+
+    ts = int(time.time() * 1000)
+    outtmpl = os.path.join(out_dir, f"sd_{ts}.%(ext)s")
+
+    ydl_opts = {
+
+        "format": (
+            "best[acodec!=none][vcodec!=none][ext=mp4]/"
+            "best[acodec!=none][vcodec!=none]/best"
+        ),
+        "outtmpl": outtmpl,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "noprogress": True,
+        "http_headers": _mobile_headers(),
+        "socket_timeout": PER_REQUEST_TIMEOUT + 10,
+
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android", "ios", "tv_embedded", "web_safari"],
+            }
+        },
+    }
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            if info is None:
+                raise RuntimeError("yt-dlp не вернул информацию о видео.")
+            filepath = ydl.prepare_filename(info)
+    except Exception as e:
+        raise RuntimeError(f"yt-dlp: {e}")
+
+    if not (os.path.exists(filepath) and os.path.getsize(filepath) > 0):
+        raise RuntimeError("yt-dlp не создал файл видео.")
+
+    return filepath
+
+_INSTAGRAM_SHORTCODE_RE = re.compile(r"instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)")
+
+def _extract_instagram_shortcode(url: str) -> Optional[str]:
+    m = _INSTAGRAM_SHORTCODE_RE.search(url)
+    return m.group(1) if m else None
+
+def _download_via_instagram_embed(url: str, out_dir: str) -> str:
+    shortcode = _extract_instagram_shortcode(url)
+    if not shortcode:
+        raise RuntimeError("Не удалось определить код публикации Instagram.")
+
+    import requests
+
+    headers = _mobile_headers()
+    candidates = [
+        f"https://www.instagram.com/reel/{shortcode}/embed/captioned/",
+        f"https://www.instagram.com/p/{shortcode}/embed/captioned/",
+        f"https://www.instagram.com/reel/{shortcode}/embed/",
+        f"https://www.instagram.com/p/{shortcode}/embed/",
+    ]
+
+    last_error: Optional[Exception] = None
+    for embed_url in candidates:
+        try:
+            resp = requests.get(embed_url, headers=headers, timeout=PER_REQUEST_TIMEOUT + 8)
+            if resp.status_code != 200:
+                last_error = RuntimeError(f"Instagram embed вернул HTTP {resp.status_code}.")
+                continue
+
+            html = resp.text
+
+            media_url = None
+            for pattern in (
+                r'"video_url":"([^"]+)"',
+                r'property="og:video:secure_url"\s+content="([^"]+)"',
+                r'property="og:video"\s+content="([^"]+)"',
+                r'"video_versions":\[\{"[^}]*?"url":"([^"]+)"',
+                r'<video[^>]+src="([^"]+)"',
+            ):
+                match = re.search(pattern, html)
+                if match:
+                    media_url = match.group(1)
+                    break
+
+            if not media_url:
+                if "login" in html.lower() and "instagram" in html.lower() and len(html) < 4000:
+                    last_error = RuntimeError(
+                        "Instagram требует авторизацию для этого поста (приватный аккаунт "
+                        "или региональное ограничение)."
+                    )
+                else:
+                    last_error = RuntimeError(
+                        "Instagram embed не содержит ссылку на видео (возможно, это не видео "
+                        "или Instagram снова изменил разметку страницы)."
+                    )
+                continue
+
+            media_url = media_url.replace("\\/", "/").replace("\\u0026", "&")
+            if not media_url.startswith("http"):
+                last_error = RuntimeError("Instagram embed вернул некорректную ссылку на видео.")
+                continue
+
+            return _download_direct_file(media_url, out_dir, filename_hint=f"{shortcode}.mp4")
+        except Exception as e:
+            last_error = e
+            log(f"[SmartDownloader] instagram embed fetch failed ({embed_url}): {e}")
+            continue
+
+    raise last_error if last_error else RuntimeError("Не удалось получить видео со страницы Instagram.")
+
+def _pick_best_error(errors: List[str]) -> Optional[str]:
+    for e in errors:
+        if e and re.search(r"[а-яА-ЯёЁ]", e):
+            return e
+    return errors[-1] if errors else None
+
+def _humanize_download_error(err: str) -> str:
+    text = (err or "").strip()
+    lower = text.lower()
+
+    if re.search(r"[а-яА-ЯёЁ]", text):
+        return text
+
+    if "timed out" in lower or "timeout" in lower:
+        return "Превышено время ожидания ответа сервера. Проверьте интернет-соединение и попробуйте снова."
+    if "connection" in lower and ("refused" in lower or "error" in lower or "reset" in lower):
+        return "Не удалось подключиться к серверам скачивания. Проверьте интернет-соединение и попробуйте ещё раз."
+    if "403" in lower:
+        return "Сервер отклонил запрос. Попробуйте ещё раз позже или другую ссылку."
+    if "429" in lower or "rate" in lower:
+        return "Серверы скачивания временно перегружены. Попробуйте через минуту."
+    if "name or service not known" in lower or "nodename nor servname" in lower or "resolve host" in lower:
+        return "Не удалось подключиться к интернету. Проверьте соединение и попробуйте снова."
+
+    first_line = text.splitlines()[0] if text else "неизвестная ошибка"
+    first_line = re.sub(r"^ERROR:\s*", "", first_line)
+    return f"Не удалось скачать видео: {first_line}"
+
+class SmartDownloaderPlugin(BasePlugin):
+
+    def on_plugin_load(self):
+        self.menu_item_id = self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                text="Скачать видео",
+                on_click=self.on_menu_download,
+                icon="msg_download",
+                subtext="YouTube / TikTok / Reels",
+                priority=5,
+            )
+        )
+        self.add_on_send_message_hook()
+        self.log("Smart Downloader loaded")
+
+    def on_plugin_unload(self):
+        self.log("Smart Downloader unloaded")
+
+    def create_settings(self) -> List[Any]:
+        return [
+            Header(text="Smart Downloader"),
+            Switch(
+                key="notify",
+                text="Показывать уведомления",
+                default=True,
+                icon="msg_info",
+            ),
+            Input(
+                key="folder_name",
+                text="Папка в галерее",
+                default=DEFAULT_FOLDER,
+                subtext="Видео будут сохраняться в Movies/<имя папки>",
+                icon="msg_photos",
+            ),
+        ]
+
+    def on_menu_download(self, context: Dict[str, Any]):
+        message = context.get("message")
+        if not message:
+            self._notify_error("Не удалось получить сообщение.")
+            return
+
+        try:
+            text = message.messageText
+        except Exception:
+            text = None
+
+        url = find_supported_url(str(text) if text is not None else None)
+        if not url:
+            self._notify_error("В этом сообщении не найдена ссылка на YouTube/TikTok/Reels.")
+            return
+
+        if self.get_setting("notify", True):
+            BulletinHelper.show_info("Скачивание видео начато…", get_last_fragment())
+
+        run_on_queue(lambda: self._download_to_gallery(url))
+
+    def on_send_message_hook(self, account: int, params: Any) -> HookResult:
+        if not isinstance(getattr(params, "message", None), str):
+            return HookResult()
+
+        raw = params.message.strip()
+        parts = raw.split(None, 1)
+        if not parts:
+            return HookResult()
+
+        cmd = parts[0].lower()
+        arg = parts[1] if len(parts) > 1 else ""
+
+        if cmd == ".sdload":
+            url = find_supported_url(arg)
+            if not url:
+                self._notify_error("Использование: .sdload <ссылка на YouTube/TikTok/Reels>")
+                return HookResult(strategy=HookStrategy.CANCEL)
+
+            peer = getattr(params, "peer", None)
+            if peer is None:
+                peer = getattr(params, "dialogId", None)
+
+            if self.get_setting("notify", True):
+                BulletinHelper.show_info("Скачивание видео начато…", get_last_fragment())
+
+            run_on_queue(lambda: self._download_and_send(url, peer))
+            return HookResult(strategy=HookStrategy.CANCEL)
+
+        if cmd == ".dload":
+            url = find_supported_url(arg)
+            if not url:
+                self._notify_error("Использование: .dload <ссылка на YouTube/TikTok/Reels>")
+                return HookResult(strategy=HookStrategy.CANCEL)
+
+            if self.get_setting("notify", True):
+                BulletinHelper.show_info("Скачивание видео начато…", get_last_fragment())
+
+            run_on_queue(lambda: self._download_to_gallery(url))
+            return HookResult(strategy=HookStrategy.CANCEL)
+
+        return HookResult()
+
+    def _download_youtube(self, url: str, out_dir: str) -> str:
+        errors: List[str] = []
+
+        try:
+            return _download_via_ytdlp(url, out_dir)
+        except Exception as e:
+            log(f"[SmartDownloader] yt-dlp failed: {e}")
+            errors.append(str(e))
+
+        try:
+            return _download_via_invidious(url, out_dir)
+        except Exception as e:
+            log(f"[SmartDownloader] invidious failed: {e}")
+            errors.append(str(e))
+
+        try:
+            return _download_via_piped(url, out_dir)
+        except Exception as e:
+            log(f"[SmartDownloader] piped failed: {e}")
+            errors.append(str(e))
+
+        try:
+            return _download_via_cobalt(url, "youtube", out_dir)
+        except Exception as e:
+            log(f"[SmartDownloader] cobalt(youtube) failed: {e}")
+            errors.append(str(e))
+
+        raise RuntimeError(
+            _pick_best_error(errors)
+            or "Не удалось скачать видео с YouTube: все доступные серверы недоступны."
+        )
+
+    def _download_instagram(self, url: str, out_dir: str) -> str:
+        errors: List[str] = []
+
+        try:
+            return _download_via_cobalt(url, "instagram", out_dir)
+        except Exception as e:
+            log(f"[SmartDownloader] cobalt(instagram) failed: {e}")
+            errors.append(str(e))
+
+        try:
+            return _download_via_instagram_embed(url, out_dir)
+        except Exception as e:
+            log(f"[SmartDownloader] instagram embed failed: {e}")
+            errors.append(str(e))
+
+        raise RuntimeError(
+            _pick_best_error(errors)
+            or "Не удалось скачать видео из Instagram: все доступные серверы недоступны."
+        )
+
+    def _download_video(self, url: str) -> str:
+        out_dir = os.path.join(get_videos_dir(), "smart_downloader_tmp")
+        ensure_dir_exists(out_dir)
+
+        is_tiktok = "tiktok.com" in url
+        is_youtube = "youtube.com" in url or "youtu.be" in url
+        is_instagram = "instagram.com" in url
+
+        if is_tiktok:
+            via_mirror = _download_tiktok_via_mirror(url, out_dir)
+            if via_mirror:
+                return via_mirror
+
+            is_short_tiktok = any(host in url for host in ("vm.tiktok.com", "vt.tiktok.com"))
+            if is_short_tiktok:
+                resolved = _resolve_short_redirect(url)
+                if resolved:
+                    via_mirror_resolved = _download_tiktok_via_mirror(resolved, out_dir)
+                    if via_mirror_resolved:
+                        return via_mirror_resolved
+
+            raise RuntimeError("Не удалось скачать видео с TikTok. Попробуйте другую ссылку или повторите позже.")
+
+        if is_youtube:
+            return self._download_youtube(url, out_dir)
+
+        if is_instagram:
+            return self._download_instagram(url, out_dir)
+
+        raise RuntimeError("Эта ссылка не поддерживается (не YouTube/TikTok/Instagram Reels).")
+
+    def _download_to_gallery(self, url: str):
+        filepath = None
+        try:
+            filepath = self._download_video(url)
+            self._save_to_gallery(filepath)
+
+            if self.get_setting("notify", True):
+                run_on_ui_thread(
+                    lambda: BulletinHelper.show_file_saved_to_gallery(
+                        is_video=True, fragment=get_last_fragment()
+                    )
+                )
+        except Exception as e:
+            log(f"[SmartDownloader] download_to_gallery error: {e}")
+            log(traceback.format_exc())
+            self._notify_error(_humanize_download_error(str(e)))
+        finally:
+            if filepath:
+                delete_file(filepath)
+
+    def _download_and_send(self, url: str, peer):
+        filepath = None
+        try:
+            if peer is None:
+                fragment = get_last_fragment()
+                try:
+                    peer = fragment.getDialogId()
+                except Exception:
+                    peer = None
+
+            if peer is None:
+                self._notify_error("Не удалось определить чат для отправки.")
+                return
+
+            filepath = self._download_video(url)
+            send_video(peer, filepath)
+        except Exception as e:
+            log(f"[SmartDownloader] download_and_send error: {e}")
+            log(traceback.format_exc())
+            self._notify_error(_humanize_download_error(str(e)))
+        finally:
+            if filepath:
+                run_on_queue(lambda: delete_file(filepath), PLUGINS_QUEUE, 15000)
+
+    def _save_to_gallery(self, filepath: str) -> None:
+        context = _get_app_context()
+        if context is None:
+            raise RuntimeError("Не удалось получить контекст приложения.")
+
+        try:
+            from android.os import Build
+            from android.content import ContentValues
+            from android.provider import MediaStore
+            from java.lang import Integer as JInteger
+
+            resolver = context.getContentResolver()
+            filename = os.path.basename(filepath)
+            folder = (self.get_setting("folder_name", DEFAULT_FOLDER) or DEFAULT_FOLDER).strip("/")
+
+            values = ContentValues()
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+
+            if Build.VERSION.SDK_INT >= 29:
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, f"Movies/{folder}/")
+                values.put(MediaStore.MediaColumns.IS_PENDING, JInteger(1))
+
+                uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                if uri is None:
+                    raise RuntimeError("MediaStore отклонил создание файла (insert вернул null).")
+
+                try:
+                    out_stream = resolver.openOutputStream(uri)
+                    if out_stream is None:
+                        raise RuntimeError("Не удалось открыть поток записи в галерею.")
+                    self._copy_stream(filepath, out_stream)
+
+                    done_values = ContentValues()
+                    done_values.put(MediaStore.MediaColumns.IS_PENDING, JInteger(0))
+                    resolver.update(uri, done_values, None, None)
+                except Exception:
+                    try:
+                        resolver.delete(uri, None, None)
+                    except Exception:
+                        pass
+                    raise
+            else:
+                from android.os import Environment
+                from android.media import MediaScannerConnection
+                from java.io import File
+
+                movies_dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                    folder,
+                )
+                if not movies_dir.exists() and not movies_dir.mkdirs():
+                    raise RuntimeError(f"Не удалось создать папку {movies_dir.getAbsolutePath()}.")
+
+                dest_file = File(movies_dir, filename)
+                self._copy_stream_to_file(filepath, dest_file)
+                MediaScannerConnection.scanFile(
+                    context, [dest_file.getAbsolutePath()], None, None
+                )
+        except Exception as e:
+            log(f"[SmartDownloader] save_to_gallery error: {e}")
+            log(traceback.format_exc())
+            raise
+
+    @staticmethod
+    def _copy_stream(src_path: str, out_stream):
+        from java.io import FileInputStream
+
+        in_stream = FileInputStream(src_path)
+        try:
+            buf = bytearray(64 * 1024)
+            while True:
+                n = in_stream.read(buf)
+                if n == -1:
+                    break
+                out_stream.write(buf, 0, n)
+            out_stream.flush()
+        finally:
+            in_stream.close()
+            out_stream.close()
+
+    @staticmethod
+    def _copy_stream_to_file(src_path: str, dest_file):
+        from java.io import FileInputStream, FileOutputStream
+
+        in_stream = FileInputStream(src_path)
+        out_stream = FileOutputStream(dest_file)
+        try:
+            buf = bytearray(64 * 1024)
+            while True:
+                n = in_stream.read(buf)
+                if n == -1:
+                    break
+                out_stream.write(buf, 0, n)
+            out_stream.flush()
+        finally:
+            in_stream.close()
+            out_stream.close()
+
+    def _notify_error(self, text: str):
+        if self.get_setting("notify", True):
+            run_on_ui_thread(lambda: BulletinHelper.show_error(text, get_last_fragment()))
+        log(f"[SmartDownloader] {text}")

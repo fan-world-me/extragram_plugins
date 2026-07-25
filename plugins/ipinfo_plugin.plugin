@@ -1,0 +1,133 @@
+__id__ = "ipinfo_plugin"
+__name__ = "IP Info"
+__version__ = "23.0.0"
+__author__ = "DeCoded"
+__description__ = "Fetches geolocation and network info for an IP address using the /ip command."
+
+import re
+import requests
+from typing import Dict, Any, List
+
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from client_utils import run_on_queue, send_message, EXTERNAL_NETWORK_QUEUE
+from markdown_utils import parse_markdown
+from android_utils import log
+
+COMMAND_NAME = "/ip"
+API_URL_TEMPLATE = "https://ipinfo.info/ip_api.php?ip={ip}"
+
+BLACKLISTED_KEYS = {
+    'geoname_id', 'country_flag', 'country_flag_emoji_unicode', 'is_eu', 'languages'
+}
+
+EMOJI_MAP = {
+    'ip': '🌐', 'hostname': '🖥️', 'type': '🏷️', 'continent_code': '🗺️',
+    'continent_name': '🗺️', 'country_code': '🌍', 'country_name': '🌍',
+    'region_code': '📍', 'region_name': '📍', 'city': '🏙️', 'zip': '📮',
+    'latitude': '↕️', 'longitude': '↔️', 'calling_code': '📞',
+    'capital': '🏛️', 'id': '🆔', 'current_time': '🕰️', 'gmt_offset': '⏳',
+    'code': '🔢', 'is_daylight_saving': '☀️', 'name': '✍️', 'plural': '✍️',
+    'symbol': '💲', 'symbol_native': '💲', 'asn': '🔗', 'isp': '📡',
+    'organization_type': '🏢', 'isic_code': '📈', 'naics_code': '📈',
+    'is_proxy': '🛡️', 'is_crawler': '🕷️', 'is_tor': '🧅', 'threat_level': '⚠️'
+}
+DEFAULT_EMOJI = '🔹'
+
+class IPInfoPlugin(BasePlugin):
+    IP_ADDRESS_REGEX = None
+    REQUESTS_HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'}
+
+    def on_plugin_load(self):
+        self.IP_ADDRESS_REGEX = re.compile(
+            "^(?:"
+            r"(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)"
+            r"|"
+            r"(?:[A-F0-9]{1,4}:){7}[A-F0-9]{1,4}|(?:[A-F0-9]{1,4}:){1,7}:"
+            r"|(?::[A-F0-9]{1,4}){1,7}|(?:[A-F0-9]{1,4}:){1,6}:[A-F0-9]{1,4}"
+            r"|:(?::[A-F0-9]{1,4}){1,7}"
+            ")$",
+            re.IGNORECASE
+        )
+        self.add_on_send_message_hook()
+        log("IPInfoPlugin: Tree-view version is active.")
+
+    def on_send_message_hook(self, account: Any, params: Any) -> HookResult:
+        if not hasattr(params, 'message') or not isinstance(params.message, str):
+            return HookResult()
+        message_text = params.message.strip()
+        if not message_text.startswith(COMMAND_NAME + " "):
+            return HookResult()
+        parts = message_text.split()
+        if len(parts) != 2:
+            return HookResult(strategy=HookStrategy.CANCEL)
+        ip_address = parts[1]
+        peer_id = params.peer
+        run_on_queue(lambda: self._process_command(ip_address, peer_id), queue_name=EXTERNAL_NETWORK_QUEUE)
+        return HookResult(strategy=HookStrategy.CANCEL)
+
+    def _process_command(self, ip_address: str, peer_id: int):
+        if not self.IP_ADDRESS_REGEX.match(ip_address):
+            self._send_error_message(peer_id, f"Invalid IP address format: `{ip_address}`")
+            return
+        try:
+            url = API_URL_TEMPLATE.format(ip=ip_address)
+            response = requests.get(url, timeout=15, headers=self.REQUESTS_HEADERS, verify=False)
+            response.raise_for_status()
+            data = response.json()
+            if not data or not isinstance(data, dict):
+                raise ValueError("API data is invalid")
+            formatted_message = self._format_ip_data_tree(data)
+            self._send_formatted_message(peer_id, formatted_message)
+        except Exception as e:
+            self._send_error_message(peer_id, f"*IP Info Error:*\nFailed to retrieve information.\n`Reason: {type(e).__name__}`")
+
+    def _format_value(self, value: Any) -> str:
+        if value is None: return "`null`"
+        if isinstance(value, bool): return "`True`" if value else "`False`"
+        return f"`{value}`"
+
+    def _build_tree_recursive(self, data_dict: Dict, prefix: str) -> List[str]:
+        lines = []
+        items = list(data_dict.items())
+        for i, (key, value) in enumerate(items):
+            if key in BLACKLISTED_KEYS:
+                continue
+            
+            is_last = (i == len(items) - 1)
+            connector = "└── " if is_last else "├── "
+            line_prefix = prefix + connector
+            
+            emoji = EMOJI_MAP.get(key, DEFAULT_EMOJI)
+            formatted_key = key.replace('_', ' ').title()
+
+            if isinstance(value, dict):
+                lines.append(f"{line_prefix}{emoji} *{formatted_key}*")
+                child_prefix = prefix + ("    " if is_last else "│   ")
+                lines.extend(self._build_tree_recursive(value, child_prefix))
+            else:
+                lines.append(f"{line_prefix}{emoji} *{formatted_key}:* {self._format_value(value)}")
+        return lines
+
+    def _format_ip_data_tree(self, data: Dict[str, Any]) -> str:
+        header = f"*IP Information for: `{data.get('ip', 'N/A')}`*"
+        flag_emoji = data.get('location', {}).get('country_flag_emoji', '')
+        if flag_emoji:
+            header += f" {flag_emoji}"
+
+        tree_lines = self._build_tree_recursive(data, "")
+        
+        return "\n".join([header] + tree_lines)
+
+    def _send_formatted_message(self, peer_id: int, message_text: str):
+        try:
+            parsed = parse_markdown(message_text)
+            params_to_send = { "peer": peer_id, "message": parsed.text, "entities": [e.to_tlrpc_object() for e in parsed.entities] }
+            send_message(params_to_send)
+        except Exception as e:
+            log(f"IPInfoPlugin: Send failed. Reason: {e}")
+    
+    def _send_error_message(self, peer_id: int, error_text: str):
+        self._send_formatted_message(peer_id, error_text)
+
+    def on_plugin_unload(self):
+        log("IPInfoPlugin: Plugin unloaded.")
