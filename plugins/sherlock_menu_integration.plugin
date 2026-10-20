@@ -1,9 +1,12 @@
 import asyncio
+import json
+import random
+import re
 import time
 import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Callable, List, Tuple
 
 import zwylib
 
@@ -12,143 +15,336 @@ from client_utils import get_last_fragment, send_message, get_user_config
 from android_utils import log, run_on_ui_thread
 from ui.alert import AlertDialogBuilder
 
-# --- НАСТРОЙКИ ПЛАГИНА ---
-# Текст, который будет отображаться в меню профиля
-MENU_ITEM_TEXT = "Найти в соцсетях (Шерлок)"
-
-# Список сайтов для поиска. {username} будет заменен на никнейм пользователя.
-# Вы можете добавлять или удалять сайты из этого списка.
-# Формат: "Название": "URL"
-SITES_TO_CHECK = {
-    "Instagram": "https://www.instagram.com/{username}",
-    "TikTok": "https://www.tiktok.com/@{username}",
-    "Twitter / X": "https://twitter.com/{username}",
-    "GitHub": "https://github.com/{username}",
-    "GitLab": "https://gitlab.com/{username}",
-    "Reddit": "https://www.reddit.com/user/{username}",
-    "YouTube": "https://www.youtube.com/@{username}",
-    "Twitch": "https://www.twitch.tv/{username}",
-    "Steam": "https://steamcommunity.com/id/{username}",
-    "Facebook": "https://www.facebook.com/{username}",
-    "VK": "https://vk.com/{username}",
-    "Telegram": "https://t.me/{username}",
-    "Pinterest": "https://www.pinterest.com/{username}",
-    "Medium": "https://medium.com/@{username}",
-    "DevianArt": "https://www.deviantart.com/{username}",
-    "SoundCloud": "https://soundcloud.com/{username}",
-    "Spotify": "https://open.spotify.com/user/{username}",
-    "HackerNews": "https://news.ycombinator.com/user?id={username}",
-    "Keybase": "https://keybase.io/{username}",
-    "Behance": "https://www.behance.net/{username}",
-    "Flickr": "https://www.flickr.com/people/{username}",
-    "Vimeo": "https://vimeo.com/{username}",
-    "Dribbble": "https://dribbble.com/{username}",
-    "Quora": "https://www.quora.com/profile/{username}",
-    "Roblox": "https://www.roblox.com/user.aspx?username={username}",
-    "Chess.com": "https://www.chess.com/member/{username}",
-    "Codeforces": "https://codeforces.com/profile/{username}",
-    "LeetCode": "https://leetcode.com/{username}",
-    "NPM": "https://www.npmjs.com/~{username}",
-    "PyPI": "https://pypi.org/user/{username}",
-    "Docker Hub": "https://hub.docker.com/u/{username}",
-    "Kaggle": "https://www.kaggle.com/{username}",
-    "Trello": "https://trello.com/{username}",
-    "Imgur": "https://imgur.com/user/{username}",
-    "Letterboxd": "https://letterboxd.com/{username}",
-    "Last.fm": "https://www.last.fm/user/{username}",
-    "Goodreads": "https://www.goodreads.com/{username}",
-    "Patreon": "https://www.patreon.com/{username}",
-    "Ko-fi": "https://ko-fi.com/{username}",
-    "Aparat": "https://www.aparat.com/{username}",
-    "OK.ru": "https://ok.ru/{username}",
-    "Tumblr": "https://{username}.tumblr.com",
-    "WordPress": "https://{username}.wordpress.com",
-    "Blogger": "https://{username}.blogspot.com",
-    "Snapchat": "https://www.snapchat.com/add/{username}",
-    "LinkedIn": "https://www.linkedin.com/in/{username}",
-    "About.me": "https://about.me/{username}",
-    "AngelList": "https://angel.co/u/{username}",
-    "Bitbucket": "https://bitbucket.org/{username}",
-    "SourceForge": "https://sourceforge.net/u/{username}",
-    "Replit": "https://replit.com/@{username}",
-    "CodePen": "https://codepen.io/{username}",
-    "Product Hunt": "https://www.producthunt.com/@{username}",
-    "Hashnode": "https://hashnode.com/@{username}",
-    "Dev.to": "https://dev.to/{username}",
-    "Stack Overflow": "https://stackoverflow.com/users/{username}",
-    "Freelancer": "https://www.freelancer.com/u/{username}",
-    "Fiverr": "https://www.fiverr.com/{username}",
-    "Etsy": "https://www.etsy.com/shop/{username}",
-    "eBay": "https://www.ebay.com/usr/{username}",
-    "Venmo": "https://venmo.com/{username}",
-    "Cash App": "https://cash.app/${username}",
-    "PayPal.me": "https://paypal.me/{username}",
-    "Mastodon (mastodon.social)": "https://mastodon.social/@{username}",
-    "Bluesky": "https://bsky.app/profile/{username}",
-    "Threads": "https://www.threads.net/@{username}",
-    "9GAG": "https://9gag.com/u/{username}",
-    "MyAnimeList": "https://myanimelist.net/profile/{username}",
-    "AniList": "https://anilist.co/user/{username}",
-    "Duolingo": "https://www.duolingo.com/profile/{username}",
-    "Weibo": "https://weibo.com/{username}",
-    "Xing": "https://www.xing.com/profile/{username}",
-    "Rumble": "https://rumble.com/user/{username}",
-    "Odysee": "https://odysee.com/@{username}",
-    "Wattpad": "https://www.wattpad.com/user/{username}",
-    "Houzz": "https://www.houzz.com/user/{username}",
-    "Untappd": "https://untappd.com/user/{username}",
-    "Strava": "https://www.strava.com/athletes/{username}",
-    "Warframe Forum": "https://forums.warframe.com/profile/{username}",
-}
-
-# Сколько сайтов проверять одновременно (чтобы не заспамить сеть тысячей
-# параллельных запросов, если список сильно расширят)
-MAX_CONCURRENT_REQUESTS = 25
-
-# Таймаут одного запроса, сек. Держим коротким — при 10 параллельных запросах
-# именно самый долгий/зависший сайт определяет общее время ответа.
-REQUEST_TIMEOUT = 4
-# --- КОНЕЦ НАСТРОЕК ---
-
-# Свой пул потоков под сетевые запросы (a не дефолтный executor event loop'а,
-# размер которого зависит от кол-ва ядер устройства и может быть меньше,
-# чем число сайтов).
-_HTTP_EXECUTOR = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS, thread_name_prefix="sherlock-http")
-
 __id__ = "sherlock_menu_integration"
 __name__ = "Sherlock Menu Integration"
-__description__ = "Ищет аккаунты пользователя по никнейму в различных соцсетях через меню профиля (асинхронно, через zwylib)."
+__description__ = "Ищет аккаунты пользователя по никнейму в соцсетях через меню профиля (с проверкой под каждый сайт)."
 __author__ = "@UseLabBot"
-__version__ = "1.2.0"
+__version__ = "1.4.0"
 __icon__ = "UseLab/8"
 __min_version__ = "11.12.0"
 
+# --- НАСТРОЙКИ ---
+MENU_ITEM_TEXT = "Найти в соцсетях (Шерлок)"
+MAX_CONCURRENT_REQUESTS = 50
+REQUEST_TIMEOUT = 6      # таймаут одного запроса, сек
+OVERALL_TIMEOUT = 40     # общий потолок на весь поиск, сек (чтобы диалог не висел вечно)
+MAX_BODY = 300_000       # сколько байт тела читаем максимум
+# --- КОНЕЦ НАСТРОЕК ---
+
+_HTTP_EXECUTOR = ThreadPoolExecutor(max_workers=MAX_CONCURRENT_REQUESTS, thread_name_prefix="sherlock-http")
+
 _HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-                  '(KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
 }
+
+# Результат проверки одного сайта:
+FOUND = "found"          # аккаунт точно есть
+NOT_FOUND = "not_found"  # аккаунта точно нет
+UNKNOWN = "unknown"      # сайт не дал внятного ответа (капча, логин-стена, 403/429, таймаут)
+
+
+class Resp:
+    __slots__ = ("status", "body", "url")
+
+    def __init__(self, status: int, body: str, url: str):
+        self.status = status
+        self.body = body
+        self.url = url
+
+
+# ---------- Проверялки ----------
+# Принцип: FOUND только при положительном признаке. Всё сомнительное -> UNKNOWN,
+# а не "найдено", чтобы не было ссылок на несуществующие страницы.
+
+_SOFT_404_TITLE = re.compile(
+    r"page not found|not found|doesn'?t exist|does not exist|no such user|user not found|"
+    r"страница не найдена|не найден|nicht gefunden",
+    re.IGNORECASE,
+)
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+# Антибот-заглушки: отдают 200 на ЛЮБОЙ ник (так врал PyPI со страницей "Client Challenge")
+_CHALLENGE_TITLE = re.compile(
+    r"client challenge|just a moment|attention required|access denied|verify you are human|"
+    r"are you a robot|captcha|security check|checking your browser|подтвердите, что вы не робот",
+    re.IGNORECASE,
+)
+
+
+def _json(r: Resp):
+    try:
+        return json.loads(r.body)
+    except Exception:
+        return None
+
+
+def by_status(r: Resp, u: str) -> str:
+    """200 = есть, 404/410 = нет. Для HTML дополнительно ловим "мягкие 404" по <title>."""
+    if r.status in (404, 410):
+        return NOT_FOUND
+    if r.status != 200:
+        return UNKNOWN
+    m = _TITLE_RE.search(r.body)
+    if m and _SOFT_404_TITLE.search(m.group(1)):
+        return NOT_FOUND
+    return FOUND
+
+
+def text_missing(*markers: str) -> Callable[[Resp, str], str]:
+    """Страница отдаёт 200 всегда, но для несуществующего ника содержит фразу-маркер."""
+    low = [m.lower() for m in markers]
+
+    def check(r: Resp, u: str) -> str:
+        if r.status in (404, 410):
+            return NOT_FOUND
+        if r.status != 200:
+            return UNKNOWN
+        body = r.body.lower()
+        if any(m in body for m in low):
+            return NOT_FOUND
+        return FOUND
+
+    return check
+
+
+def check_instagram(r: Resp, u: str) -> str:
+    # web_profile_info API: 200 + JSON с user = есть, 404 = нет, остальное (401/429/логин) = неизвестно
+    if r.status == 404:
+        return NOT_FOUND
+    d = _json(r)
+    if r.status == 200 and isinstance(d, dict):
+        user = (d.get("data") or {}).get("user")
+        return FOUND if user else NOT_FOUND
+    return UNKNOWN
+
+
+def check_tiktok(r: Resp, u: str) -> str:
+    if r.status == 404:
+        return NOT_FOUND
+    if r.status != 200:
+        return UNKNOWN
+    b = r.body.lower()
+    if f'"uniqueid":"{u.lower()}"' in b:
+        return FOUND
+    if "couldn't find this account" in b or '"statuscode":10221' in b or '"statuscode":10202' in b:
+        return NOT_FOUND
+    return UNKNOWN  # антибот-заглушка или SPA без данных — честно говорим "не знаю"
+
+
+def check_x(r: Resp, u: str) -> str:
+    # проверяем через публичный API fxtwitter (сам x.com без логина ничего не отдаёт)
+    d = _json(r)
+    if isinstance(d, dict):
+        if d.get("code") == 200 and d.get("user"):
+            return FOUND
+        if d.get("code") == 404:
+            return NOT_FOUND
+    return NOT_FOUND if r.status == 404 else UNKNOWN
+
+
+def check_twitch(r: Resp, u: str) -> str:
+    # passport: 200 = ник занят (аккаунт есть), 204 = свободен
+    if r.status == 200:
+        return FOUND
+    if r.status == 204:
+        return NOT_FOUND
+    return UNKNOWN
+
+
+def check_gitlab(r: Resp, u: str) -> str:
+    d = _json(r)
+    if r.status == 200 and isinstance(d, list):
+        return FOUND if d else NOT_FOUND
+    return UNKNOWN
+
+
+def check_keybase(r: Resp, u: str) -> str:
+    d = _json(r)
+    if r.status == 200 and isinstance(d, dict):
+        them = d.get("them")
+        if isinstance(them, list) and them:
+            return FOUND if them[0] else NOT_FOUND
+    return UNKNOWN
+
+
+def check_codeforces(r: Resp, u: str) -> str:
+    d = _json(r)  # при ошибке API отдаёт 400 с JSON, поэтому статус не смотрим
+    if isinstance(d, dict):
+        if d.get("status") == "OK":
+            return FOUND
+        if d.get("status") == "FAILED":
+            return NOT_FOUND
+    return UNKNOWN
+
+
+def check_duolingo(r: Resp, u: str) -> str:
+    d = _json(r)
+    if r.status == 200 and isinstance(d, dict) and isinstance(d.get("users"), list):
+        return FOUND if d["users"] else NOT_FOUND
+    return UNKNOWN
+
+
+def check_bluesky(r: Resp, u: str) -> str:
+    if r.status == 200:
+        return FOUND
+    if r.status == 400:
+        return NOT_FOUND
+    return UNKNOWN
+
+
+def check_npm(r: Resp, u: str) -> str:
+    # у юзера без пакетов страницы в поиске нет, поэтому "нет" мы честно не утверждаем
+    d = _json(r)
+    if r.status == 200 and isinstance(d, dict) and d.get("total", 0) > 0:
+        return FOUND
+    return UNKNOWN
+
+
+def check_roblox(r: Resp, u: str) -> str:
+    url = r.url.lower()
+    if "request-error" in url or r.status == 404:
+        return NOT_FOUND
+    if r.status == 200 and "/users/" in url:
+        return FOUND
+    return UNKNOWN
+
+
+def check_wordpress(r: Resp, u: str) -> str:
+    if r.status in (404, 410) or "/typo" in r.url.lower():
+        return NOT_FOUND
+    if r.status == 200:
+        return FOUND
+    return UNKNOWN
+
+
+# ---------- Список сайтов ----------
+
+class Site:
+    __slots__ = ("name", "url", "check", "probe", "headers", "pattern", "url_guard")
+
+    def __init__(self, name: str, url: str, check: Callable[[Resp, str], str] = by_status,
+                 probe: Optional[str] = None, headers: Optional[Dict[str, str]] = None,
+                 pattern: Optional[str] = None, url_guard: bool = True):
+        self.name = name
+        self.url = url                 # ссылка, которую покажем пользователю
+        self.check = check
+        self.probe = probe or url      # что реально запрашиваем (может быть API)
+        self.headers = headers or {}
+        self.pattern = re.compile(pattern) if pattern else None  # допустимый формат ника для сайта
+        self.url_guard = url_guard     # FOUND, но после редиректа в URL нет ника -> UNKNOWN (логин-редирект)
+
+
+_SUBDOMAIN = r"[A-Za-z0-9-]+"
+
+SITES: List[Site] = [
+    # Соцсети (проверка через API/маркеры в теле, т.к. по статусу они врут)
+    Site("Instagram", "https://www.instagram.com/{username}",
+         check_instagram,
+         probe="https://www.instagram.com/api/v1/users/web_profile_info/?username={username}",
+         headers={"x-ig-app-id": "936619743392459", "Accept": "*/*"},
+         pattern=r"[A-Za-z0-9._]{1,30}"),
+    Site("TikTok", "https://www.tiktok.com/@{username}", check_tiktok),
+    Site("Twitter / X", "https://x.com/{username}", check_x,
+         probe="https://api.fxtwitter.com/{username}", pattern=r"[A-Za-z0-9_]{1,15}"),
+    Site("Twitch", "https://www.twitch.tv/{username}", check_twitch,
+         probe="https://passport.twitch.tv/usernames/{username}?users_service=true",
+         pattern=r"[A-Za-z0-9_]{4,25}"),
+    Site("Bluesky", "https://bsky.app/profile/{username}.bsky.social", check_bluesky,
+         probe="https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={username}.bsky.social",
+         pattern=_SUBDOMAIN),
+    Site("Reddit", "https://www.reddit.com/user/{username}",
+         probe="https://www.reddit.com/user/{username}/about.json"),
+    Site("YouTube", "https://www.youtube.com/@{username}"),
+    Site("VK", "https://vk.com/{username}"),
+    Site("OK.ru", "https://ok.ru/{username}"),
+    Site("Pinterest", "https://www.pinterest.com/{username}"),
+    Site("Tumblr", "https://{username}.tumblr.com", pattern=_SUBDOMAIN),
+    Site("Mastodon (mastodon.social)", "https://mastodon.social/@{username}"),
+    Site("Steam", "https://steamcommunity.com/id/{username}",
+         text_missing("The specified profile could not be found")),
+
+    # Разработка
+    Site("GitHub", "https://github.com/{username}"),
+    Site("GitLab", "https://gitlab.com/{username}", check_gitlab,
+         probe="https://gitlab.com/api/v4/users?username={username}"),
+    Site("Bitbucket", "https://bitbucket.org/{username}"),
+    Site("SourceForge", "https://sourceforge.net/u/{username}"),
+    Site("Docker Hub", "https://hub.docker.com/u/{username}",
+         probe="https://hub.docker.com/v2/users/{username}/"),
+    Site("PyPI", "https://pypi.org/user/{username}"),
+    Site("NPM (если есть пакеты)", "https://www.npmjs.com/~{username}", check_npm,
+         probe="https://registry.npmjs.org/-/v1/search?text=maintainer:{username}&size=1"),
+    Site("Dev.to", "https://dev.to/{username}"),
+    Site("CodePen", "https://codepen.io/{username}"),
+    Site("Replit", "https://replit.com/@{username}"),
+    Site("Codeforces", "https://codeforces.com/profile/{username}", check_codeforces,
+         probe="https://codeforces.com/api/user.info?handles={username}"),
+    Site("Keybase", "https://keybase.io/{username}", check_keybase,
+         probe="https://keybase.io/_/api/1.0/user/lookup.json?usernames={username}"),
+    Site("HackerNews", "https://news.ycombinator.com/user?id={username}",
+         text_missing("No such user")),
+    Site("Trello", "https://trello.com/{username}", probe="https://api.trello.com/1/members/{username}"),
+
+    # Творчество / медиа / игры
+    Site("SoundCloud", "https://soundcloud.com/{username}"),
+    Site("DeviantArt", "https://www.deviantart.com/{username}"),
+    Site("Behance", "https://www.behance.net/{username}"),
+    Site("Dribbble", "https://dribbble.com/{username}"),
+    Site("Vimeo", "https://vimeo.com/{username}"),
+    Site("Medium", "https://medium.com/@{username}"),
+    Site("Blogger", "https://{username}.blogspot.com", pattern=_SUBDOMAIN),
+    Site("WordPress", "https://{username}.wordpress.com", check_wordpress, pattern=_SUBDOMAIN),
+    Site("Rumble", "https://rumble.com/user/{username}"),
+    Site("Wattpad", "https://www.wattpad.com/user/{username}",
+         probe="https://www.wattpad.com/api/v3/users/{username}"),
+    Site("Letterboxd", "https://letterboxd.com/{username}"),
+    Site("Last.fm", "https://www.last.fm/user/{username}"),
+    Site("MyAnimeList", "https://myanimelist.net/profile/{username}"),
+    Site("Chess.com", "https://www.chess.com/member/{username}",
+         probe="https://api.chess.com/pub/player/{username}"),
+    Site("Roblox", "https://www.roblox.com/user.aspx?username={username}", check_roblox, url_guard=False),
+    Site("Duolingo", "https://www.duolingo.com/profile/{username}", check_duolingo,
+         probe="https://www.duolingo.com/2017-06-30/users?username={username}"),
+
+    # Прочее
+    Site("Patreon", "https://www.patreon.com/{username}"),
+    Site("Ko-fi", "https://ko-fi.com/{username}"),
+    Site("About.me", "https://about.me/{username}"),
+    Site("Linktree", "https://linktr.ee/{username}"),
+    Site("Gravatar", "https://gravatar.com/{username}", probe="https://en.gravatar.com/{username}.json"),
+]
 
 
 class SherlockPlugin(BasePlugin):
     def __init__(self):
         super().__init__()
         self.progress_dialog: Optional[AlertDialogBuilder] = None
+        self._busy = False
 
     def on_plugin_load(self):
-        """Вызывается при загрузке плагина. Добавляет кнопку в меню."""
         self.add_menu_item(
             MenuItemData(
                 menu_type=MenuItemType.PROFILE_ACTION_MENU,
                 text=MENU_ITEM_TEXT,
                 on_click=self._handle_profile_click,
-                # Условие: показывать кнопку только если у пользователя есть никнейм
                 condition="user.username != null",
                 icon="user_search"
             )
         )
 
+    def on_plugin_unload(self):
+        try:
+            _HTTP_EXECUTOR.shutdown(wait=False)
+        except Exception:
+            pass
+
     def _handle_profile_click(self, context: Dict[str, Any]):
-        """Обрабатывает нажатие на кнопку в меню."""
+        if self._busy:
+            log("Sherlock: поиск уже идёт, повторный запуск проигнорирован.")
+            return
+
         user = context.get("user")
         if not user or not user.username:
             log("Sherlock: Не удалось получить пользователя или его никнейм.")
@@ -156,6 +352,7 @@ class SherlockPlugin(BasePlugin):
 
         username = user.username
         log(f"Sherlock: Начало поиска для пользователя @{username}")
+        self._busy = True
 
         current_fragment = get_last_fragment()
         if current_fragment and current_fragment.getParentActivity():
@@ -165,92 +362,134 @@ class SherlockPlugin(BasePlugin):
             self.progress_dialog.set_message(f"Ищем аккаунты для @{username}")
             self.progress_dialog.set_cancelable(False)
             self.progress_dialog.show()
-        else:
-            log("Sherlock: Не удалось получить контекст для отображения диалога.")
 
-        # Запускаем асинхронный поиск на выделенном event loop'е zwylib,
-        # чтобы все сайты опрашивались параллельно, а не по очереди.
         zwylib.async_manager.run_task(self._perform_search_async(username))
 
     @staticmethod
-    def _check_site_sync(name: str, url: str) -> Optional[str]:
-        """Блокирующая проверка одного сайта (выполняется в отдельном потоке пула)."""
+    def _fetch(url: str, extra_headers: Dict[str, str]) -> Resp:
+        headers = dict(_HEADERS)
+        headers.update(extra_headers)
+        request = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+                body = response.read(MAX_BODY).decode("utf-8", "ignore")
+                return Resp(response.getcode(), body, response.geturl())
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read(MAX_BODY).decode("utf-8", "ignore")
+            except Exception:
+                body = ""
+            return Resp(e.code, body, e.geturl() or url)
+
+    @staticmethod
+    def _probe(site: Site, username: str) -> str:
+        """Один запрос + оценка. Возвращает FOUND / NOT_FOUND / UNKNOWN."""
         start = time.monotonic()
         try:
-            # Сначала пробуем HEAD — не тянем тело страницы, быстрее на тяжёлых сайтах
-            request = urllib.request.Request(url, headers=_HEADERS, method="HEAD")
-            try:
-                with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-                    status = getattr(response, "status", 200)
-            except urllib.error.HTTPError as e:
-                # Некоторые сайты не поддерживают HEAD (405/501) — фолбэк на GET
-                if e.code in (405, 501):
-                    request = urllib.request.Request(url, headers=_HEADERS, method="GET")
-                    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-                        status = getattr(response, "status", 200)
-                else:
-                    raise
+            r = SherlockPlugin._fetch(site.probe.format(username=username), site.headers)
 
-            elapsed = time.monotonic() - start
-            log(f"Sherlock: {name} -> {status} за {elapsed:.2f}с")
-            if status == 200:
-                return f"• {name}: {url}"
-        except urllib.error.HTTPError as e:
-            elapsed = time.monotonic() - start
-            log(f"Sherlock: {name} вернул код {e.code} за {elapsed:.2f}с")
+            # Антибот-страница вместо контента -> ничего не утверждаем
+            m = _TITLE_RE.search(r.body)
+            if m and _CHALLENGE_TITLE.search(m.group(1)):
+                log(f"Sherlock: {site.name} -> антибот-заглушка ({m.group(1).strip()[:40]})")
+                return UNKNOWN
+
+            state = site.check(r, username)
+
+            # Защита от логин-редиректов: "200", но нас увели на страницу без ника в URL
+            if state == FOUND and site.url_guard and username.lower() not in r.url.lower():
+                state = UNKNOWN
+
+            log(f"Sherlock: {site.name} [{username}] -> HTTP {r.status}, {state} за {time.monotonic() - start:.2f}с")
+            return state
         except Exception as e:
-            elapsed = time.monotonic() - start
-            log(f"Sherlock: Ошибка при проверке {name} за {elapsed:.2f}с: {e}")
-        return None
+            log(f"Sherlock: {site.name} [{username}] ошибка за {time.monotonic() - start:.2f}с: {e}")
+            return UNKNOWN
 
-    async def _check_site_async(self, name: str, url_template: str, username: str) -> Optional[str]:
-        url = url_template.format(username=username)
+    @staticmethod
+    def _check_site_sync(site: Site, username: str) -> Optional[str]:
+        """FOUND / NOT_FOUND / UNKNOWN, либо None если ник не подходит под формат сайта."""
+        if site.pattern and not site.pattern.fullmatch(username):
+            return None
+
+        state = SherlockPlugin._probe(site, username)
+
+        # КОНТРОЛЬНАЯ ПРОВЕРКА: если сайт "нашёл" ник, проверяем заведомо несуществующий.
+        # Если и на него сайт говорит "найден" — сайт врёт для всех, верить ему нельзя.
+        if state == FOUND:
+            control = "zq" + "".join(random.choice("0123456789") for _ in range(9))
+            if SherlockPlugin._probe(site, control) != NOT_FOUND:
+                log(f"Sherlock: {site.name} не прошёл контрольную проверку ({control}) -> UNKNOWN")
+                return UNKNOWN
+        return state
+
+    async def _check_site_async(self, site: Site, username: str) -> Tuple[Site, Optional[str]]:
         loop = asyncio.get_running_loop()
-        # Свой пул потоков — гарантированно хватит воркеров на все сайты разом
-        return await loop.run_in_executor(_HTTP_EXECUTOR, self._check_site_sync, name, url)
+        state = await loop.run_in_executor(_HTTP_EXECUTOR, self._check_site_sync, site, username)
+        return site, state
 
     async def _perform_search_async(self, username: str):
-        """Выполняет все сетевые запросы параллельно."""
         start = time.monotonic()
+        found: List[str] = []
+        unknown: List[str] = []
 
-        tasks = [
-            self._check_site_async(name, url_template, username)
-            for name, url_template in SITES_TO_CHECK.items()
-        ]
+        try:
+            tasks = [asyncio.ensure_future(self._check_site_async(s, username)) for s in SITES]
+            done, pending = await asyncio.wait(tasks, timeout=OVERALL_TIMEOUT)
 
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+            for t in pending:
+                t.cancel()
 
-        found_urls = [r for r in results if isinstance(r, str)]
+            checked = set()
+            for t in done:
+                try:
+                    site, state = t.result()
+                except Exception as e:
+                    log(f"Sherlock: ошибка задачи: {e}")
+                    continue
+                checked.add(site.name)
+                if state == FOUND:
+                    found.append(f"• {site.name}: {site.url.format(username=username)}")
+                elif state == UNKNOWN:
+                    unknown.append(site.name)
 
-        total = time.monotonic() - start
-        log(f"Sherlock: Поиск для @{username} завершён за {total:.2f}с, найдено {len(found_urls)}")
+            # то, что не уложилось в общий таймаут, тоже "не удалось проверить"
+            for s in SITES:
+                if s.name not in checked and (not s.pattern or s.pattern.fullmatch(username)):
+                    unknown.append(s.name)
+        except Exception as e:
+            log(f"Sherlock: критическая ошибка поиска: {e}")
 
-        run_on_ui_thread(lambda: self._show_results(username, found_urls))
+        log(f"Sherlock: @{username} завершён за {time.monotonic() - start:.2f}с, "
+            f"найдено {len(found)}, не проверено {len(unknown)}")
 
-    def _show_results(self, username: str, found_urls: list):
-        """Отображает результаты поиска пользователю."""
-        # Скрываем диалог загрузки
-        if self.progress_dialog:
-            self.progress_dialog.dismiss()
-            self.progress_dialog = None
+        # Диалог закрываем и флаг сбрасываем ВСЕГДА, даже если что-то упало
+        run_on_ui_thread(lambda: self._show_results(username, found, unknown))
 
-        # Получаем ID текущего пользователя, чтобы отправить сообщение в "Избранное"
-        user_config = get_user_config()
-        if not user_config:
-            log("Sherlock: Не удалось получить user_config для отправки сообщения.")
-            return
+    def _show_results(self, username: str, found: List[str], unknown: List[str]):
+        try:
+            if self.progress_dialog:
+                try:
+                    self.progress_dialog.dismiss()
+                except Exception as e:
+                    log(f"Sherlock: не удалось закрыть диалог: {e}")
+                self.progress_dialog = None
 
-        peer_id = user_config.getClientUserId()
+            user_config = get_user_config()
+            if not user_config:
+                log("Sherlock: Не удалось получить user_config для отправки сообщения.")
+                return
 
-        if found_urls:
-            message_text = f"Найденные аккаунты для @{username}:\n\n" + "\n".join(found_urls)
-        else:
-            message_text = f"Не удалось найти открытые аккаунты для @{username} на проверенных сайтах."
+            if found:
+                text = f"Найденные аккаунты для @{username}:\n\n" + "\n".join(found)
+                text += "\n\nСовпадение ника не значит, что это тот же человек."
+            else:
+                text = f"Не нашёл аккаунтов для @{username} на проверенных сайтах."
 
-        message_params = {
-            "peer": peer_id,
-            "message": message_text
-        }
+            if unknown:
+                text += "\n\nНе удалось проверить (сайт не ответил или требует логин): " + ", ".join(unknown)
 
-        send_message(message_params)
-        log(f"Sherlock: Отправлено сообщение с результатами для @{username}.")
+            send_message({"peer": user_config.getClientUserId(), "message": text})
+            log(f"Sherlock: Отправлено сообщение с результатами для @{username}.")
+        finally:
+            self._busy = False

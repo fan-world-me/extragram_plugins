@@ -1,4 +1,4 @@
-from typing import Any, List, Optional, Set
+from typing import Any, List, Optional, Set, Tuple
 
 from android_utils import run_on_ui_thread
 from base_plugin import AppEvent, BasePlugin, HookResult, HookStrategy, MethodHook
@@ -9,9 +9,9 @@ from org.telegram.messenger import MessagesController, UserConfig, Utilities
 
 __id__ = "AdBlock"
 __name__ = "AdBlock"
-__description__ = "Hides ads in Telegram."
+__description__ = "Hides ads in Telegram. (crash-safe fix for checkPromoInfoInternal)"
 __author__ = "@kvucoPlugins"
-__version__ = "1.1"
+__version__ = "1.1.1"
 __icon__ = "SpottyAnimated/47"
 __app_version__ = ">=12.5.1"
 __sdk_version__ = ">=1.4.3.3"
@@ -31,29 +31,46 @@ class ReturnValueHook(MethodHook):
 
     def before_hooked_method(self, param: Any):
         try:
+            if param is None:
+                return
             param.setResult(self.value)
         except Exception as e:
-            self.plugin.log(f"ReturnValueHook error: {e}")
+            try:
+                self.plugin.log(f"ReturnValueHook error: {e}")
+            except Exception:
+                pass
 
 
 class PromoNoOpHook(MethodHook):
+    """Suppress promo checks without crashing if method/signature changed."""
+
     def __init__(self, plugin: "AbsoluteAdBlockPlugin"):
         self.plugin = plugin
 
     def before_hooked_method(self, param: Any):
+        if param is None:
+            return
         try:
             param.setResult(None)
         except Exception as e:
-            self.plugin.log(f"Promo hook suppress error: {e}")
+            try:
+                self.plugin.log(f"Promo hook suppress error: {e}")
+            except Exception:
+                pass
             return
 
         try:
-            controller = param.thisObject
+            controller = getattr(param, "thisObject", None)
+            if controller is None:
+                return
             self.plugin._run_on_stage_queue(
                 lambda: self.plugin._cleanup_messages_controller(controller)
             )
         except Exception as e:
-            self.plugin.log(f"Promo cleanup schedule error: {e}")
+            try:
+                self.plugin.log(f"Promo cleanup schedule error: {e}")
+            except Exception:
+                pass
 
 
 class VideoAdsLoadHook(MethodHook):
@@ -61,23 +78,32 @@ class VideoAdsLoadHook(MethodHook):
         self.plugin = plugin
 
     def before_hooked_method(self, param: Any):
-        video_ads = param.thisObject
-        try:
-            self.plugin._set_private_field(video_ads, "loading", False)
-            self.plugin._set_private_field(video_ads, "loaded", True)
-            ads = self.plugin._get_private_field(video_ads, "ads")
-            if ads is not None:
+        if param is None:
+            return
+        video_ads = getattr(param, "thisObject", None)
+        if video_ads is not None:
+            try:
+                self.plugin._set_private_field(video_ads, "loading", False)
+                self.plugin._set_private_field(video_ads, "loaded", True)
+                ads = self.plugin._get_private_field(video_ads, "ads")
+                if ads is not None:
+                    try:
+                        ads.clear()
+                    except Exception:
+                        pass
+            except Exception as e:
                 try:
-                    ads.clear()
+                    self.plugin.log(f"VideoAds load cleanup error: {e}")
                 except Exception:
                     pass
-        except Exception as e:
-            self.plugin.log(f"VideoAds load cleanup error: {e}")
 
         try:
             param.setResult(None)
         except Exception as e:
-            self.plugin.log(f"VideoAds load suppress error: {e}")
+            try:
+                self.plugin.log(f"VideoAds load suppress error: {e}")
+            except Exception:
+                pass
 
 
 class AbsoluteAdBlockPlugin(BasePlugin):
@@ -88,14 +114,29 @@ class AbsoluteAdBlockPlugin(BasePlugin):
         self._field_cache = {}
 
     def on_plugin_load(self):
-        self.on_plugin_unload()
+        try:
+            self.on_plugin_unload()
+        except Exception:
+            pass
         self.installed_hooks = 0
-        for name in BLOCKED_REQUESTS:
-            self.add_hook(name, priority=10000)
 
-        self._install_method_hooks()
-        self._cleanup_all_accounts_soon()
-        self.log(f"{__name__} loaded: {self.installed_hooks} hooks installed")
+        try:
+            for name in BLOCKED_REQUESTS:
+                self.add_hook(name, priority=10000)
+        except Exception as e:
+            self.log(f"Request hooks install error: {e}")
+
+        try:
+            self._install_method_hooks()
+        except Exception as e:
+            self.log(f"Method hooks install error: {e}")
+
+        try:
+            self._cleanup_all_accounts_soon()
+        except Exception as e:
+            self.log(f"Initial cleanup error: {e}")
+
+        self.log(f"{__name__} v{__version__} loaded: {self.installed_hooks} hooks installed")
 
     def on_plugin_unload(self):
         for unhook in list(self._unhooks):
@@ -107,38 +148,70 @@ class AbsoluteAdBlockPlugin(BasePlugin):
         self.installed_hooks = 0
 
     def on_app_event(self, event_type: AppEvent):
-        if event_type in (AppEvent.START, AppEvent.RESUME):
-            self._cleanup_all_accounts_soon()
+        try:
+            if event_type in (AppEvent.START, AppEvent.RESUME):
+                self._cleanup_all_accounts_soon()
+        except Exception:
+            pass
 
     def pre_request_hook(self, request_name: str, account: int, request: Any) -> HookResult:
-        if request_name in BLOCKED_REQUESTS:
-            return HookResult(strategy=HookStrategy.CANCEL)
+        try:
+            if request_name in BLOCKED_REQUESTS:
+                return HookResult(strategy=HookStrategy.CANCEL)
+        except Exception:
+            pass
         return HookResult(strategy=HookStrategy.DEFAULT)
 
     def _install_method_hooks(self):
-        self._hook_method(
-            "org.telegram.messenger.MessagesController",
-            "checkPromoInfo",
-            1,
-            PromoNoOpHook(self),
-        )
-        self._hook_method(
-            "org.telegram.messenger.MessagesController",
-            "checkPromoInfoInternal",
-            1,
-            PromoNoOpHook(self),
-        )
+        # Try several arities: method may have been renamed/overloaded in newer clients.
+        promo_hook = PromoNoOpHook(self)
+        for arity in (1, 0, 2):
+            self._hook_method(
+                "org.telegram.messenger.MessagesController",
+                "checkPromoInfo",
+                arity,
+                promo_hook,
+            )
+            self._hook_method(
+                "org.telegram.messenger.MessagesController",
+                "checkPromoInfoInternal",
+                arity,
+                promo_hook,
+            )
+
         self._hook_method(
             "org.telegram.messenger.MessagesController",
             "isPromoDialog",
             2,
             ReturnValueHook(self, Boolean(False)),
         )
+        # Some builds use 1-arg isPromoDialog
+        self._hook_method(
+            "org.telegram.messenger.MessagesController",
+            "isPromoDialog",
+            1,
+            ReturnValueHook(self, Boolean(False)),
+        )
 
         video_noop = ReturnValueHook(self, None)
-        self._hook_method("org.telegram.messenger.video.VideoAds", "load", 0, VideoAdsLoadHook(self))
-        self._hook_method("org.telegram.messenger.video.VideoAds", "schedule", 0, video_noop)
-        self._hook_method("org.telegram.messenger.video.VideoAds", "show", 0, video_noop)
+        self._hook_method(
+            "org.telegram.messenger.video.VideoAds",
+            "load",
+            0,
+            VideoAdsLoadHook(self),
+        )
+        self._hook_method(
+            "org.telegram.messenger.video.VideoAds",
+            "schedule",
+            0,
+            video_noop,
+        )
+        self._hook_method(
+            "org.telegram.messenger.video.VideoAds",
+            "show",
+            0,
+            video_noop,
+        )
         self._hook_method(
             "org.telegram.messenger.video.VideoAds",
             "isPopupShown",
@@ -150,45 +223,59 @@ class AbsoluteAdBlockPlugin(BasePlugin):
         try:
             method = self._find_method(class_name, method_name, param_count)
             if method is None:
-                self.log(f"Method not found: {class_name}.{method_name}/{param_count}")
+                # Not an error — method may simply not exist in this client build
+                self.log(f"Skip (not found): {class_name}.{method_name}/{param_count}")
                 return
             unhook = self.hook_method(method, hook, priority=10000)
             if unhook is not None:
                 self._unhooks.append(unhook)
                 self.installed_hooks += 1
+                self.log(f"Hooked: {class_name}.{method_name}/{param_count}")
         except Exception as e:
-            self.log(f"Hook install failed for {class_name}.{method_name}: {e}")
+            self.log(f"Hook install failed for {class_name}.{method_name}/{param_count}: {e}")
 
     def _find_method(self, class_name: str, method_name: str, param_count: int) -> Optional[Any]:
-        clazz = find_class(class_name)
+        try:
+            clazz = find_class(class_name)
+        except Exception as e:
+            self.log(f"find_class failed for {class_name}: {e}")
+            return None
+
         if clazz is None:
             self.log(f"Class not found: {class_name}")
             return None
 
-        for candidate in self._class_candidates(clazz):
-            current = candidate
-            while current is not None:
-                try:
-                    methods = current.getDeclaredMethods()
-                except Exception:
+        try:
+            for candidate in self._class_candidates(clazz):
+                current = candidate
+                while current is not None:
                     methods = []
-
-                for method in methods:
                     try:
-                        if str(method.getName()) != method_name:
-                            continue
-                        types = method.getParameterTypes()
-                        if self._java_array_len(types) != param_count:
-                            continue
-                        method.setAccessible(True)
-                        return method
+                        methods = current.getDeclaredMethods()
                     except Exception:
-                        continue
+                        methods = []
 
-                try:
-                    current = current.getSuperclass()
-                except Exception:
-                    current = None
+                    for method in methods:
+                        try:
+                            if method is None:
+                                continue
+                            if str(method.getName()) != method_name:
+                                continue
+                            types = method.getParameterTypes()
+                            if self._java_array_len(types) != param_count:
+                                continue
+                            # Critical: never call setAccessible on null / invalid method
+                            method.setAccessible(True)
+                            return method
+                        except Exception:
+                            continue
+
+                    try:
+                        current = current.getSuperclass()
+                    except Exception:
+                        current = None
+        except Exception as e:
+            self.log(f"_find_method error {class_name}.{method_name}: {e}")
 
         return None
 
@@ -338,15 +425,18 @@ class AbsoluteAdBlockPlugin(BasePlugin):
             return
         seen.add(key)
 
-        editor = preferences.edit()
-        editor.putLong("proxy_dialog", 0)
-        editor.putInt("promo_dialog_type", 0)
-        editor.putInt("nextPromoInfoCheckTime", int(next_check_time))
-        editor.remove("proxyDialogAddress")
         try:
-            editor.commit()
+            editor = preferences.edit()
+            editor.putLong("proxy_dialog", 0)
+            editor.putInt("promo_dialog_type", 0)
+            editor.putInt("nextPromoInfoCheckTime", int(next_check_time))
+            editor.remove("proxyDialogAddress")
+            try:
+                editor.commit()
+            except Exception:
+                editor.apply()
         except Exception:
-            editor.apply()
+            pass
 
     def _object_identity_key(self, obj: Any) -> str:
         try:
@@ -406,6 +496,8 @@ class AbsoluteAdBlockPlugin(BasePlugin):
                 if cached is not None:
                     return cached
                 field = current.getDeclaredField(name)
+                if field is None:
+                    raise Exception("null field")
                 field.setAccessible(True)
                 self._field_cache[key] = field
                 return field
@@ -432,7 +524,10 @@ class AbsoluteAdBlockPlugin(BasePlugin):
     def _invoke_no_arg(self, obj: Any, method_name: str):
         method = self._find_method_on_object(obj, method_name, 0)
         if method is not None:
-            return method.invoke(obj)
+            try:
+                return method.invoke(obj)
+            except Exception:
+                return None
         return None
 
     def _find_method_on_object(self, obj: Any, method_name: str, param_count: int) -> Optional[Any]:
@@ -451,6 +546,8 @@ class AbsoluteAdBlockPlugin(BasePlugin):
 
             for method in methods:
                 try:
+                    if method is None:
+                        continue
                     if str(method.getName()) != method_name:
                         continue
                     if self._java_array_len(method.getParameterTypes()) != param_count:
@@ -466,3 +563,6 @@ class AbsoluteAdBlockPlugin(BasePlugin):
                 current = None
 
         return None
+
+
+Plugin = AbsoluteAdBlockPlugin

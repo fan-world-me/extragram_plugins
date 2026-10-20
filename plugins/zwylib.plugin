@@ -20,48 +20,48 @@ in your plugin’s description as a thank you for the contribution. Thanks ♥
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠁⠀
 """
 import os
+import re
+import sys
 import copy
 import json
-import time
-import uuid
 import zlib
 import shlex
-import random
-import urllib
-import hashlib
+import types
 import asyncio
 import inspect
 import logging
 import os.path
 import threading
 import traceback
-import urllib.request
-import urllib.error
 from asyncio import Future
 from collections import defaultdict
-
-from packaging.version import Version
 from dataclasses import dataclass, field
 from typing import List, Callable, Optional, Any, Union, Dict, Tuple, Type, TypeVar, Coroutine, Set, Iterable, Generic
+
+from packaging.version import Version
 from typing_extensions import get_origin, get_args, overload, deprecated
 
 import file_utils
 import markdown_utils
 import plugin_settings
 from hook_utils import get_private_field, set_private_field
-from android_utils import log as _internal_log, run_on_ui_thread, copy_to_clipboard, R as JRunnable
+from android_utils import OnClickListener, log as _internal_log, run_on_ui_thread, copy_to_clipboard, R as JRunnable
 from client_utils import get_messages_controller, get_file_loader, get_last_fragment, send_request, \
     get_notification_center, NotificationCenterDelegate, run_on_queue, get_media_data_controller
-from base_plugin import BasePlugin, HookResult, HookStrategy, MethodHook, XposedHook
+from extera_utils.classes import Base, java_subclass, joverride
+from base_plugin import BasePlugin, HookResult, HookStrategy, MethodHook, XposedHook, BaseHook, MethodReplacement
 from ui.alert import AlertDialogBuilder
 from ui.bulletin import BulletinHelper as _BulletinHelper
-from ui.settings import Header, Switch, Input, Text, Divider, Selector
+from ui.settings import Header, Switch, Input, Text, Divider, Selector, Custom
 
 from java import cast, dynamic_proxy, jint
+from java.chaquopy import JavaClass
 from java.util import ArrayList
 from java.util.concurrent import ConcurrentHashMap
+from java.lang import Runnable as JRunnable, Object as JObject, Class as JClass
+from java.lang.reflect import Member, Method, Constructor
 
-from android.os import Bundle
+from android.os import Bundle, Process, SystemClock
 from android.text import InputType
 from android.util import TypedValue
 from android.view import View, Gravity
@@ -71,22 +71,20 @@ from android.content import DialogInterface, Context
 from org.telegram.tgnet import TLRPC, TLObject
 from org.telegram.messenger import FileLoader, R, Utilities, AndroidUtilities, LocaleController, ApplicationLoader, \
     BuildVars, MessageObject, NotificationCenter, ImageLocation, UserConfig, ChatObject
+from org.telegram.messenger.utils import ViewOutlineProviderImpl
 from org.telegram.ui import LaunchActivity, GroupCreateActivity, DialogsActivity
-from org.telegram.ui.Cells import CheckBoxCell, RadioColorCell
-from org.telegram.ui.ActionBar import AlertDialog, Theme
-from org.telegram.ui.Components import ItemOptions, EditTextBoldCursor, LayoutHelper, BackupImageView, UItem
+from org.telegram.ui.Cells import CheckBoxCell, RadioColorCell, TextCheckCell2
+from org.telegram.ui.ActionBar import AlertDialog, Theme, BottomSheet as JBottomSheet
+from org.telegram.ui.Components import ItemOptions, EditTextBoldCursor, LayoutHelper, BackupImageView, UItem, StickerImageView, LineProgressView
 
+from com.exteragram.messenger import ExteraConfig
 from com.exteragram.messenger.utils import AppUtils
+from com.exteragram.messenger.utils.chats import ChatUtils
 from com.exteragram.messenger.plugins import PluginsController, Plugin, PluginsConstants, PythonPluginsEngine
+from com.exteragram.messenger.plugins.models import CustomSetting
+from com.exteragram.messenger.plugins.xposed import PyMethodHook, PyMethodReplacement
 
-from de.robv.android.xposed import XC_MethodHook
-
-try:
-    # noinspection PyUnresolvedReferences
-    from com.exteragram.messenger.utils.chats import ChatUtils
-except Exception:
-    # noinspection PyUnresolvedReferences
-    from com.exteragram.messenger.utils import ChatUtils
+from de.robv.android.xposed import XposedBridge, XC_MethodHook
 
 __name__ = "ZwyLib"
 __description__ = (
@@ -95,14 +93,16 @@ __description__ = (
 )
 __icon__ = "zwyPluginsIcons/0"
 __id__ = "zwylib"
-__version__ = "2.0.3"
+__version__ = "2.0.10"
 __author__ = "@zwylair"
-__min_version__ = "12.0.1"
+__min_version__ = "12.5.1"
 
 _T = TypeVar("_T")
-
+_ASYNC_SHARED_KEY = "_zwylib_async_shared"
 MATCH_PARENT = -1
 WRAP_CONTENT = -2
+
+_plugins_dir = file_utils.get_plugins_dir()
 
 
 class SingletonMeta(type):
@@ -142,7 +142,7 @@ class CacheFile:
 
     def read(self):
         if not os.path.exists(self.path):
-            self.logger.error(f"File '{self.path}' does not exist.")
+            self.logger.debug(f"File '{self.path}' does not exist.")
             return
 
         try:
@@ -277,8 +277,6 @@ class _AutoUpdater:
 
         while not self.stop_event.is_set():
             try:
-                await self.check_for_updates()
-
                 try:
                     await asyncio.wait_for(
                         self.force_check_event.wait(),
@@ -290,13 +288,22 @@ class _AutoUpdater:
                 finally:
                     self.force_check_event.clear()
 
+                await self.check_for_updates()
             except Exception:
                 _au_logger.error("Exception in async cycle:", exc_info=True)
                 await asyncio.sleep(30)
 
     async def check_for_updates(self):
+        _au_logger.debug("Checking for updates...")
+
         for task in list(self.tasks):
             plugin_id = task.plugin_id
+            _au_logger.debug(f"Checking for '{plugin_id}'...")
+
+            plugin_instance = PluginUtils.get_plugin_instance(plugin_id)
+            if plugin_instance and "b" in plugin_instance.version:
+                _au_logger.debug(f"Version of plugin '{plugin_id}' was identified as beta. Task was skipped.")
+                continue
 
             if PluginUtils.get_plugin(plugin_id) is None:
                 _au_logger.debug(f"Plugin '{plugin_id}' was not found. Task was removed.")
@@ -383,13 +390,9 @@ def add_autoupdater_task(plugin_id: str, channel_id: int, message_id: int):
 def add_autoupdater_task(plugin_id: Union[str, int], channel_id: int, message_id: Optional[int] = None):
     if isinstance(plugin_id, int):  # using (channel_id: int, message_id: int) args signature
         channel_id, message_id = plugin_id, channel_id
-        plugin_id = _get_plugin_id_from_stack()
+        plugin_id = _get_plugin_id_from_stack(__id__)
 
     task = _UpdaterTask(plugin_id, channel_id, message_id)
-
-    if not PluginUtils.is_plugin_loaded_or_loading(plugin_id) and plugin_id != __id__:
-        _logger.warning(f"Auto update task of '{plugin_id}' wasn't registered: plugin is missing or it's off.")
-        return
 
     if _autoupdater is None:
         _companion.module.autoupdates_tasks.append(task)
@@ -402,7 +405,7 @@ def add_autoupdater_task(plugin_id: Union[str, int], channel_id: int, message_id
 
 def remove_autoupdater_task(plugin_id: Optional[str] = None):
     if plugin_id is None:
-        plugin_id = _get_plugin_id_from_stack()
+        plugin_id = _get_plugin_id_from_stack(__id__)
 
     if _autoupdater is None:
         _companion.module.autoupdates_tasks = list(
@@ -451,7 +454,7 @@ def _safe_mapper(obj: Any):
 
 class _CustomLogger(logging.Logger):
     def _log(self, level, msg, args, exc_info=None, extra=None, stack_info=False, stacklevel=1):
-        func_name = inspect.stack()[2].function
+        func_name = sys._getframe(2).f_code.co_name
         level_name = logging.getLevelName(level)
 
         prefix = f"[{level_name}] [{self.name}] [{func_name}]"
@@ -634,12 +637,12 @@ class _LocalesController:
                 _logger.error("An error occurred:", exc_info=True)
 
     def subscribe_to_refresh(self, sub: Callable[[], None]):
-        plugin_id = _get_plugin_id_from_stack() or __id__
+        plugin_id = _get_plugin_id_from_stack(__id__)
         self.subs[plugin_id] = sub
         _logger.debug(f"'{plugin_id}' was subscribed to locale refresh.")
 
     def unsubscribe_from_refresh(self, plugin_id: Optional[str] = None):
-        plugin_id = plugin_id or _get_plugin_id_from_stack() or __id__
+        plugin_id = plugin_id or _get_plugin_id_from_stack(__id__)
         self.subs.pop(plugin_id, None)
 
     def get_current_locale(self) -> str:
@@ -659,8 +662,6 @@ _locales = {
         "autoupdate_timeout_hint": "Time in seconds between update checks.",
         "enable_autoupdates_title": "Auto-updates",
         "enable_autoupdates_hint": f"Auto-updates are supported for all plugins using {__name__}.",
-        "disable_timestamp_check_title": "Don't Check Edit Time",
-        "disable_timestamp_check_hint": "Plugin will be updated even if the file wasn't.",
         "not_sufficient_zwylib_ver": "{plugin_name} needs " + __name__ + " {version}+, got {cur_ver}.",
         "update_bulletin_button": "Update",
         "debug_mode_title": "Debug Mode",
@@ -689,8 +690,6 @@ _locales = {
         "autoupdate_timeout_hint": "Время в секундах между проверками обновлений.",
         "enable_autoupdates_title": "Автообновления",
         "enable_autoupdates_hint": f"Автообновления доступны всем плагинам, использующие {__name__}.",
-        "disable_timestamp_check_title": "Не проверять дату",
-        "disable_timestamp_check_hint": "Плагин будет обновлен, даже если пост с файлом не был обновлен.",
         "not_sufficient_zwylib_ver": "{plugin_name} нужен " + __name__ + " {version}+, текущая {cur_ver}.",
         "update_bulletin_button": "Обновить",
         "debug_mode_title": "Режим отладки",
@@ -719,8 +718,6 @@ _locales = {
         "autoupdate_timeout_hint": "Час у секундах між перевірками оновлень.",
         "enable_autoupdates_title": "Автооновлення",
         "enable_autoupdates_hint": f"Автооновлення доступні усім плагінам, що використовують {__name__}.",
-        "disable_timestamp_check_title": "Не перевіряти дату",
-        "disable_timestamp_check_hint": "Плагін буде оновлено, навіть якщо пост із файлом не було змінено.",
         "not_sufficient_zwylib_ver": "{plugin_name} потрібен " + __name__ + " {version}+, поточна {cur_ver}.",
         "update_bulletin_button": "Оновити",
         "debug_mode_title": "Режим налагодження",
@@ -1131,7 +1128,7 @@ class _CommandManager:
 
     def get_dispatcher(self, plugin_id: str | None = None, prefix: str = "default", commands_priority=-1) -> Dispatcher:
         if plugin_id is None:
-            plugin_id = _get_plugin_id_from_stack()
+            plugin_id = _get_plugin_id_from_stack(__id__)
 
         if not prefix or prefix == "default":
             prefix = DEFAULT_COMMAND_PREFIX
@@ -1153,7 +1150,7 @@ class _CommandManager:
 
     def remove_dispatcher(self, plugin_id: str | None):
         if plugin_id is None:
-            plugin_id = _get_plugin_id_from_stack()
+            plugin_id = _get_plugin_id_from_stack(__id__)
         self._dispatchers.pop(plugin_id, None)
         _cmd_logger.debug(f"Removed dispatcher for '{plugin_id}'.")
 
@@ -1368,7 +1365,7 @@ class Requests:
 
     @classmethod
     async def async_send(cls, req: TLObject, delay: Optional[int] = None, **kwargs) -> TLObject:
-        loop = async_manager.loop
+        loop = asyncio.get_running_loop()
         future = loop.create_future()
 
         def callback(response: TLObject, error: TLRPC.TL_error):
@@ -1733,14 +1730,42 @@ def _register_zwylib_commands():
         return HookResult(strategy=HookStrategy.MODIFY_FINAL, params=params)
 
 
-@dataclass
+def _get_plugin_id_from_stack(fallback: Optional[str] = None) -> Optional[str]:
+    index = 0
+    while True:
+        index += 1
+
+        try:
+            frame = sys._getframe(index)
+            file_path = frame.f_code.co_filename
+
+            if _plugins_dir not in file_path:
+                continue
+
+            if "ElyxPlugins" in file_path:
+                plugin_id = file_path.split("ElyxPlugins/")[1].split("/")[0]
+                return plugin_id
+
+            # ignore zwylib cuz idk what amount of frames it might take,
+            # better use zwylib id as fallback in these cases ig
+            if file_path == __file__:
+                continue
+
+            plugin_id = os.path.splitext(file_path)[0].split("/")[-1]
+            return plugin_id
+        except ValueError:
+            return None or fallback
+
+
 class SettingEntry:
-    key: str
-    default: Any
-    icon: Optional[str] = None
+    def __init__(self, key: str, default: Any, icon: Optional[str] = None):
+        self.key = key
+        self.default = default
+        self.icon = icon
+        self.plugin_id = _get_plugin_id_from_stack(__id__)
 
     def get(self) -> Any:
-        return SettingsManager.get(self)
+        return SettingsManager.get(self.plugin_id, self)
 
     def safe_get(self, factory: Callable[[Any], _T], bulletin_text: str = None, log_text: str = None) -> _T:
         try:
@@ -1752,7 +1777,7 @@ class SettingEntry:
             return factory(self.default)
 
     def set(self, value: Any):
-        SettingsManager.set(self.key, value)
+        SettingsManager.set(self.plugin_id, self.key, value)
 
     def _bind(self, component_cls, **kwargs):
         kwargs["key"] = self.key
@@ -1783,30 +1808,27 @@ class S:
 
 class SettingsManager:
     @classmethod
-    def get(cls, item: Union[str, SettingEntry], default: Optional[_T] = None) -> Optional[_T]:
-        plugin_id = _get_plugin_id_from_stack() or __id__
+    def get(cls, plugin_id: str, item: Union[str, SettingEntry], default: Optional[_T] = None) -> Optional[_T]:
         if isinstance(item, SettingEntry):
             return plugin_settings.get_setting(plugin_id, item.key, item.default)
         return plugin_settings.get_setting(plugin_id, item, default)
 
     @classmethod
-    def set(cls, item: Union[str, SettingEntry], value: Any, reload_settings=True):
-        plugin_id = _get_plugin_id_from_stack() or __id__
+    def set(cls, plugin_id: str, item: Union[str, SettingEntry], value: Any, reload_settings=True):
         key = item.key if isinstance(item, SettingEntry) else item
-
         plugin_settings.set_setting(plugin_id, key, value)
         if reload_settings:
-            cls.reload()
+            cls.reload(plugin_id)
 
     @classmethod
     def reload(cls, plugin_id: str = None):
-        plugin_id = plugin_id or _get_plugin_id_from_stack() or __id__
+        plugin_id = plugin_id or _get_plugin_id_from_stack(__id__)
         PluginsController.getInstance().loadPluginSettings(plugin_id)
 
     # noinspection PyProtectedMember
     @classmethod
     def remove_setting(cls, key: str, plugin_id: str = None):
-        plugin_id = plugin_id or _get_plugin_id_from_stack() or __id__
+        plugin_id = plugin_id or _get_plugin_id_from_stack(__id__)
         with plugin_settings._lock:
             if plugin_id in plugin_settings._settings_cache:
                 plugin_settings._settings_cache[plugin_id].pop(key, None)
@@ -1868,13 +1890,11 @@ class _PrefsGenerator:
                 on_click=lambda _: force_update_check_onclick()
             ),
             Divider(),
-            safe_set_subtext(
-                Text(
-                    text=L.prefs_manage_au_tasks,
-                    icon="msg_list",
-                    create_sub_fragment=lambda: cls._gen_autoupdate_sub()
-                ),
-                L.prefs_manage_au_tasks_hint
+            Text(
+                text=L.prefs_manage_au_tasks,
+                subtext=L.prefs_manage_au_tasks_hint,
+                icon="msg_list",
+                create_sub_fragment=lambda: cls._gen_autoupdate_sub()
             ),
             Divider(),
         ]
@@ -1905,10 +1925,6 @@ class _PrefsGenerator:
                 _CELL_CACHE[plugin_id] = Custom(
                     factory=plugin_cell_setting_factory_instance,
                     factory_args=plugin,
-                ) if _SUPPORTS_AUTOUPDATE_TASKS_MANAGE else Text(
-                    text=plugin.getName(),
-                    icon="msg_plugins",
-                    on_click=lambda _, pid=plugin_id: toggle_plugin_autoupdates(pid)
                 )
 
             cell = _CELL_CACHE[plugin_id]
@@ -1937,47 +1953,64 @@ class _PrefsGenerator:
             _logger.setLevel(logging.DEBUG if enabled else logging.INFO)
             _logger.info(f"Set '{logging.getLevelName(_logger.level)}' level.")
 
-        show_on_debug_mode = [
-            S.disable_ts_check.as_switch(
-                text=L.disable_timestamp_check_title,
-                subtext=L.disable_timestamp_check_hint,
-            ) if S.enable_autoupdates.get() else None,
-        ]
+        def wipe_ts_db(_):
+            autoupdate_config.wipe_timestamp_storage()
+            _bulletin.show_success("Timestamp storage has been wiped!")
 
-        return [
+        entries: List = [
             Header(L.dev_header),
             S.debug_mode.as_switch(
                 text=L.debug_mode_title,
                 subtext=L.debug_mode_hint,
                 on_change=switch_debug_mode,
-            ),
-            *(show_on_debug_mode if S.debug_mode.get() else []),
-            Divider()
+            )
         ]
 
+        if not S.debug_mode.get():
+            return entries + [Divider()]
 
-def safe_set_subtext(text_item: Text, subtext: str) -> Text:
-    # clients on pre 12.5.1 version have no subtext field and will
-    # raise an exception if we pass subtext directly to constructor
-    setattr(text_item, "subtext", subtext)
-    return text_item
+        entries.extend([
+            S.disable_ts_check.as_switch(
+                text="Disable timestamp check",
+            ),
+            Text(
+                text="Wipe timestamp storage",
+                on_click=wipe_ts_db,
+            ),
+            Divider(),
+        ])
+
+        return entries
 
 
 class _PrefsUtils:
     @classmethod
     def execute_migrations(cls):
-        previous = SettingsManager.get(S.disable_autoupdate.key, None)
+        previous = SettingsManager.get(__id__, S.disable_autoupdate.key, None)
         if previous is not None:
             S.enable_autoupdates.set(not previous)
 
 
 def open_message(peer_id: int, msg_id: int, topic_id: Optional[int] = None):
     launch_activity = cast(LaunchActivity, get_last_fragment().getParentActivity())
-    launch_activity.openMessage(peer_id, msg_id, None, None, topic_id or 0, -1, None)
+    if is_client_version_sufficient("12.9.2"):
+        launch_activity.openMessage(
+            peer_id,  # dialogId
+            msg_id,  # messageId
+            None,  # quote
+            None,  # progress
+            topic_id or 0,  # fromMessageId
+            -1,  # quoteOffset
+            None,  # task_id
+            None,  # pollOption
+        )
+    else:
+        # same but without pollOption
+        launch_activity.openMessage(peer_id, msg_id, None, None, topic_id or 0, -1, None)
 
 
 async def safe_open_message(peer_id: int, msg_id: int, topic_id=0, chat_username: Optional[str] = None):
-    loop = async_manager.loop
+    loop = asyncio.get_running_loop()
     future = loop.create_future()
 
     access_hash = get_messages_controller().getInputPeer(-peer_id)
@@ -1989,11 +2022,10 @@ async def safe_open_message(peer_id: int, msg_id: int, topic_id=0, chat_username
         _logger.warning(f"No access_hash and no username for peer '{peer_id}'.")
         return
 
-    def resolve(chat: Optional[TLRPC.Chat]):
-        if not future.done():
-            loop.call_soon_threadsafe(future.set_result, chat)
-
-    ChatUtils.getInstance().resolveChannel(chat_username, Callback1(resolve))
+    ChatUtils.getInstance().resolveChannel(
+        chat_username,
+        Callback1(lambda chat: _safe_set_future_result(future, chat))
+    )
 
     if await future:
         open_message(peer_id, msg_id, topic_id)
@@ -2009,14 +2041,9 @@ class _AsyncMarker:
 
 
 def _wrap_callback_methods(marker: _AsyncMarker, future: Future):
-    loop = async_manager.loop
     target_obj = marker.obj
 
     def get_and_save_original(method_name: str) -> Callable:
-        """
-        Searches for the original method. If the method has already been wrapped
-        earlier, takes it from the 'save' so as not wrap already wrapped method.
-        """
         original_attr_name = f"__zwy_orig_{method_name}"
 
         if hasattr(target_obj, original_attr_name):
@@ -2031,7 +2058,7 @@ def _wrap_callback_methods(marker: _AsyncMarker, future: Future):
     def wrapped_success(*cb_args):
         pure_success(*cb_args)
         res = cb_args[0] if len(cb_args) == 1 else cb_args
-        loop.call_soon_threadsafe(future.set_result, res)
+        _safe_set_future_result(future, res)
 
     setattr(target_obj, marker.success_method, wrapped_success)
 
@@ -2041,55 +2068,74 @@ def _wrap_callback_methods(marker: _AsyncMarker, future: Future):
         def wrapped_error(*cb_args):
             pure_error(*cb_args)
             err_msg = "Java error: " + " ".join(map(str, cb_args))
-            loop.call_soon_threadsafe(future.set_exception, Exception(err_msg))
+            _safe_set_future_exception(future, Exception(err_msg))
 
         setattr(target_obj, marker.error_method, wrapped_error)
 
 
-def _get_plugin_id_from_stack() -> Optional[str]:
-    stack = inspect.stack()
-    for frame in stack[1:]:
-        if _plugins_dir not in frame.filename:
-            break
-        if frame.filename != __file__:
-            return os.path.splitext(os.path.basename(frame.filename))[0]
-    return None
+def _get_async_shared_state():
+    state = sys.modules.get(_ASYNC_SHARED_KEY)
+    if state is None:
+        state = types.ModuleType(_ASYNC_SHARED_KEY)
+        state.loop = None
+        state.thread = None
+        state.lock = threading.Lock()
+        state = sys.modules.setdefault(_ASYNC_SHARED_KEY, state)
+    return state
 
 
 class _AsyncManager:
     def __init__(self):
-        self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self._run_event_loop, daemon=True, name="ZwyAsyncThread")
+        self._shared = _get_async_shared_state()
+        with self._shared.lock:
+            loop = self._shared.loop
+            if loop is None or loop.is_closed():
+                loop = asyncio.new_event_loop()
+                self._shared.loop = loop
+                self._shared.thread = None
+        self.loop = loop
         self.tasks: Dict[str, Set[asyncio.Task]] = defaultdict(set)
-        self.started = False
+
+    @property
+    def thread(self) -> Optional[threading.Thread]:
+        return self._shared.thread
+
+    @property
+    def started(self) -> bool:
+        thread = self._shared.thread
+        return thread is not None and thread.is_alive()
 
     def _run_event_loop(self):
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
 
     def start(self):
-        if self.started:
-            _async_logger.warning("Async thread is already started.")
-            return
-        self.thread.start()
-        self.started = True
+        with self._shared.lock:
+            thread = self._shared.thread
+            if thread is not None and thread.is_alive():
+                _async_logger.warning("Async thread is already started.")
+                return
+            thread = threading.Thread(target=self._run_event_loop, daemon=True, name="ZwyAsyncThread")
+            self._shared.thread = thread
+            thread.start()
         _async_logger.debug("Async thread has been started.")
 
     def stop(self):
-        if not self.started:
-            _async_logger.warning("Async thread is not started.")
-            return
-
-        # noinspection PyTypeChecker
-        self.loop.call_soon_threadsafe(self.loop.stop)
-        self.thread.join()
-        _async_logger.debug("Async loop has been stopped.")
+        cancelled = 0
+        for plugin_id in list(self.tasks.keys()):
+            tasks_to_cancel = self.tasks[plugin_id].copy()
+            for task in tasks_to_cancel:
+                # noinspection PyTypeChecker
+                self.loop.call_soon_threadsafe(task.cancel)
+            self.tasks[plugin_id].clear()
+            cancelled += len(tasks_to_cancel)
+        _async_logger.debug(f"Async manager stopped, cancelled {cancelled} tasks.")
 
     def run_task(self, coro: Coroutine):
         if not self.started:
             self.start()
 
-        plugin_id = _get_plugin_id_from_stack()
+        plugin_id = _get_plugin_id_from_stack(__id__)
 
         async def task_wrapper():
             current_task = asyncio.current_task()
@@ -2108,7 +2154,7 @@ class _AsyncManager:
         return asyncio.run_coroutine_threadsafe(task_wrapper(), self.loop)
 
     def cancel_all_tasks(self):
-        self.cancel_all_for(_get_plugin_id_from_stack())
+        self.cancel_all_for(_get_plugin_id_from_stack(__id__))
 
     def cancel_all_for(self, plugin_id: str):
         tasks_to_cancel = self.tasks.get(plugin_id, set()).copy()
@@ -2127,7 +2173,7 @@ class _AsyncManager:
         return _AsyncMarker(callback_obj, success, error)
 
     async def wrap_java_call(self, java_method, *args, **kwargs):
-        loop = self.loop
+        loop = asyncio.get_running_loop()
         future = loop.create_future()
 
         mutable_args = list(args)
@@ -2158,12 +2204,8 @@ def _perform_cleanup(plugin_id: str):
     _logger.debug(f"Performed cleanup for '{plugin_id}'.")
 
 
-class _OnPluginUnloadHook(MethodHook):
-    def before_hooked_method(self, param: XC_MethodHook.MethodHookParam):
-        try:
-            _perform_cleanup(param.args[0])
-        except Exception:
-            _logger.error("An error occurred:", exc_info=True)
+def _on_plugin_unload_hook(param):
+    _perform_cleanup(param.args[0])
 
 
 @dataclass
@@ -2198,9 +2240,9 @@ class DialogPicker:
                     else:
                         picked.users.append(i)
 
-                loop.call_soon_threadsafe(self.future.set_result, picked)
+                _safe_set_future_result(self.future, picked)
             except Exception as e:
-                loop.call_soon_threadsafe(self.future.set_exception, e)
+                _safe_set_future_exception(self.future, e)
 
     class _GroupCreateAdapterHook(MethodHook):
         def after_hooked_method(self, param: XC_MethodHook.MethodHookParam):
@@ -2228,16 +2270,13 @@ class DialogPicker:
                 dialog_id = j_topic_key.dialogId
                 topic_id = j_topic_key.topicId
 
-                async_manager.loop.call_soon_threadsafe(
-                    self.future.set_result,
-                    _TopicKey(-dialog_id, topic_id)
-                )
+                _safe_set_future_result(self.future, _TopicKey(-dialog_id, topic_id))
 
                 run_on_ui_thread(lambda: get_last_fragment().finishFragment(not bool(topic_id)))
                 if topic_id:
                     run_on_ui_thread(lambda: get_last_fragment().finishFragment(True))
             except Exception as e:
-                async_manager.loop.call_soon_threadsafe(self.future.set_exception, e)
+                _safe_set_future_exception(self.future, e)
             return True
 
     class _OnFragmentDestroyHook(MethodHook):
@@ -2246,21 +2285,19 @@ class DialogPicker:
             self.hooks = hooks
 
         def after_hooked_method(self, param: XC_MethodHook.MethodHookParam):
-            plugin_instance: ZwyLib = PluginUtils.get_plugin_instance(__id__)
-            for i in self.hooks:
-                plugin_instance.unhook_method(i)
+            try:
+                for i in self.hooks:
+                    HookUtils.unhook(i)
 
-            if not self.future.done():
-                async_manager.loop.call_soon_threadsafe(
-                    self.future.set_exception,
-                    Exception("Cancelled.")
-                )
+                _safe_set_future_exception(self.future, Exception("Cancelled."))
+            except Exception:
+                _logger.error("An error occurred:", exc_info=True)
 
     @classmethod
     async def pick_dialogs(cls, pre_picked: Optional[List[int]] = None, chats_only=False) -> PickedDialogs:
-        loop = async_manager.loop
+        loop = asyncio.get_running_loop()
         future = loop.create_future()
-        plugin_instance: ZwyLib = PluginUtils.get_plugin_instance(__id__)
+        plugin_id = _get_plugin_id_from_stack(__id__)
 
         try:
             hooks = []
@@ -2277,10 +2314,10 @@ class DialogPicker:
             if chats_only:
                 clazz = GroupCreateActivity.GroupCreateAdapter.getClass()
                 for constructor in clazz.getConstructors():
-                    hooks.append(plugin_instance.hook_method(constructor, cls._GroupCreateAdapterHook()))
+                    hooks.append(HookUtils.hook(plugin_id, constructor, cls._GroupCreateAdapterHook()))
 
             method = activity.getClass().getDeclaredMethod("onFragmentDestroy")
-            hooks.append(plugin_instance.hook_method(method, cls._OnFragmentDestroyHook(future, hooks)))
+            hooks.append(HookUtils.hook(plugin_id, method, cls._OnFragmentDestroyHook(future, hooks)))
 
             run_on_ui_thread(lambda: get_last_fragment().presentFragment(activity))
         except Exception as e:
@@ -2290,8 +2327,8 @@ class DialogPicker:
 
     @classmethod
     async def pick_chat(cls, groups=True, channels=True, topics=False) -> _TopicKey:
-        future = async_manager.loop.create_future()
-        plugin_instance: ZwyLib = PluginUtils.get_plugin_instance(__id__)
+        future = asyncio.get_running_loop().create_future()
+        plugin_id = _get_plugin_id_from_stack(__id__)
 
         try:
             hooks = []
@@ -2313,13 +2350,25 @@ class DialogPicker:
             activity.setDelegate(cls._ChatsPickerDelegate(future))
 
             method = activity.getClass().getDeclaredMethod("onFragmentDestroy")
-            hooks.append(plugin_instance.hook_method(method, cls._OnFragmentDestroyHook(future, hooks)))
+            hooks.append(HookUtils.hook(plugin_id, method, cls._OnFragmentDestroyHook(future, hooks)))
 
             run_on_ui_thread(lambda: get_last_fragment().presentFragment(activity))
         except Exception as e:
             future.set_exception(e)
 
         return await future
+
+
+class PyRunnable(dynamic_proxy(JRunnable)):
+    def __init__(self, fn: Callable[[Any], None]):
+        super().__init__()
+        self.fn = fn
+
+    def run(self):
+        try:
+            self.fn()
+        except Exception:
+            _logger.error("Error in PyRunnable:", exc_info=True)
 
 
 class UI:
@@ -2367,39 +2416,41 @@ class UI:
             self._builder: Optional[AlertDialogBuilder] = None
 
         def show(self):
-            """
-            Shows an alert popup. Should be called from UI thread.
-            """
-            builder = self._builder
-            if builder and (dialog := builder.get_dialog()) and dialog.isShowing():
-                _logger.warning("Alert already shown.")
-                return
+            try:
+                builder = self._builder
+                if builder and (dialog := builder.get_dialog()) and dialog.isShowing():
+                    _logger.warning("Alert already shown.")
+                    return
 
-            builder = AlertDialogBuilder(get_last_fragment().getParentActivity(), AlertDialogBuilder.ALERT_TYPE_MESSAGE)
-            builder.set_title(self.title)
-            builder.set_message(self.text)
-            builder.create()
+                builder = AlertDialogBuilder(get_last_fragment().getParentActivity(), AlertDialogBuilder.ALERT_TYPE_MESSAGE)
 
-            builder.set_cancelable(True)
-            builder.set_canceled_on_touch_outside(True)
+                # use internal title and message setters to support SpannableStringBuilder
+                builder._java_builder.setTitle(self.title)
+                builder._java_builder.setMessage(self.text)
+                builder.create()
 
-            for btn in self.buttons:
-                if not btn:
-                    continue
+                builder.set_cancelable(True)
+                builder.set_canceled_on_touch_outside(True)
 
-                match btn.type:
-                    case AlertDialogBuilder.BUTTON_POSITIVE:
-                        builder.set_positive_button(btn.text, btn.on_click)
-                    case AlertDialogBuilder.BUTTON_NEGATIVE:
-                        builder.set_negative_button(btn.text, btn.on_click)
-                    case AlertDialogBuilder.BUTTON_NEUTRAL:
-                        builder.set_neutral_button(btn.text, btn.on_click)
+                for btn in self.buttons:
+                    if not btn:
+                        continue
 
-                if btn.red:
-                    builder.make_button_red(btn.type)
+                    match btn.type:
+                        case AlertDialogBuilder.BUTTON_POSITIVE:
+                            builder.set_positive_button(btn.text, btn.on_click)
+                        case AlertDialogBuilder.BUTTON_NEGATIVE:
+                            builder.set_negative_button(btn.text, btn.on_click)
+                        case AlertDialogBuilder.BUTTON_NEUTRAL:
+                            builder.set_neutral_button(btn.text, btn.on_click)
 
-            builder.show()
-            _logger.debug("Alert created and shown.")
+                    if btn.red:
+                        builder.make_button_red(btn.type)
+
+                builder.show()
+                _logger.debug("Alert created and shown.")
+            except Exception:
+                _logger.error("An error occurred:", exc_info=True)
 
         def dismiss(self):
             def do_on_ui_thread():
@@ -2476,12 +2527,11 @@ class UI:
                 on_build_view: Callable[[LinearLayout, Any, Any], None] = None,
                 get_result: Callable[[], _T] = None
         ) -> Optional[_T]:
-            loop = async_manager.loop
+            loop = asyncio.get_running_loop()
             future = loop.create_future()
 
             def resolve(result):
-                if not future.done():
-                    loop.call_soon_threadsafe(future.set_result, result)
+                _safe_set_future_result(future, result)
 
             def show_dialog_on_ui():
                 fragment = get_last_fragment()
@@ -2552,12 +2602,11 @@ class UI:
 
         @classmethod
         async def show(cls, title: str, items: List[str], current_index: int = -1) -> Optional[int]:
-            loop = async_manager.loop
+            loop = asyncio.get_running_loop()
             future = loop.create_future()
 
             def resolve(result):
-                if not future.done():
-                    loop.call_soon_threadsafe(future.set_result, result)
+                _safe_set_future_result(future, result)
 
             def show_on_ui():
                 fragment = get_last_fragment()
@@ -2607,6 +2656,102 @@ class UI:
             run_on_ui_thread(show_on_ui)
             return await future
 
+    class BottomSheet:
+        def __init__(
+                self,
+                title: str,
+                description: Optional[str],
+                sticker: str,
+                worker: Callable[["UI.BottomSheet"], None],
+                on_finish: Optional[Callable[["UI.BottomSheet"], None]] = None,
+                on_dismiss: Optional[Callable[["UI.BottomSheet"], None]] = None,
+        ):
+            self.title = title
+            self.description = description
+            self.worker = worker
+            self.finish_listener = on_finish
+            self.dismiss_listener = on_dismiss
+
+            self.dissmissed = False
+            self.sheet = None
+            self.description_view = None
+            self.progress_view = None
+
+            try:
+                context = get_last_fragment().getParentActivity()
+
+                self.sheet = JBottomSheet(context, False)
+                self.sheet.fixNavigationBar()
+
+                root = LinearLayout(context)
+                root.setOrientation(1)
+                root.setPadding(0, AndroidUtilities.dp(18), 0, AndroidUtilities.dp(18))
+
+                try:
+                    sticker_pack_name, sticker_index = sticker.split("/")
+                    image_container = FrameLayout(context)
+                    image_container.clipChildren = False
+                    image_container.clipToPadding = False
+
+                    image_view = BackupImageView(context)
+                    image_view.outlineProvider = ViewOutlineProviderImpl.boundsWithRoundRect(AndroidUtilities.dpf2(12.0))
+                    image_view.clipToOutline = True
+                    image_view.imageReceiver.setAutoRepeat(1)
+                    image_container.addView(image_view, LayoutHelper.createFrame(144, 144, Gravity.CENTER))
+
+                    root.addView(image_container, LayoutHelper.createFrame(MATCH_PARENT, float(WRAP_CONTENT)))
+
+                    get_media_data_controller().setPlaceholderImageByIndex(image_view, sticker_pack_name, int(sticker_index), "150_150")
+                except Exception:
+                    _logger.error(f"Failed to set '{sticker}' sticker in BottomSheet:", exc_info=True)
+
+                title_view = TextView(context)
+                title_view.setText(self.title)
+                title_view.setTextSize(1, 20.0)
+                title_view.setTypeface(AndroidUtilities.bold())
+                title_view.setGravity(1)
+                title_view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+                root.addView(title_view, LayoutHelper.createLinear(-1, -2, 1, 40, 15, 40, 0))
+
+                self.progress_view = LineProgressView(context)
+                self.progress_view.setProgressColor(Theme.getColor(Theme.key_featuredStickers_addButton))
+                self.progress_view.setBackColor(Theme.getColor(Theme.key_windowBackgroundGray))
+                root.addView(self.progress_view, LayoutHelper.createLinear(-1, 5, 1, 45, 25, 45, 0))
+
+                self.description_view = TextView(context)
+                self.description_view.setText(self.description)
+                self.description_view.setTextSize(1, 13.0)
+                self.description_view.setGravity(1)
+                self.description_view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
+                root.addView(self.description_view, LayoutHelper.createLinear(-1, -2, 1, 35, 10, 35, 10))
+
+                self.sheet.setCustomView(root)
+                self.sheet.setCanDismissWithSwipe(False)
+                self.sheet.setCanDismissWithTouchOutside(False)
+                self.sheet.setCancelable(False)
+                self.sheet.setOnDismissListener(PyRunnable(self.on_dismiss))
+            except Exception:
+                _logger.error(f"Failed to create BottomSheet:", exc_info=True)
+
+        def show(self):
+            run_on_ui_thread(self.sheet.show)
+
+        def start_worker(self):
+            safe_func_call(self.worker, [self])
+
+        def update_status(self, progress: float, text: str):
+            self.progress_view.setProgress(min(progress, 1.0), True)
+            self.description_view.setText(text)
+
+        def finish(self):
+            run_on_ui_thread(self.sheet.dismiss)
+            safe_func_call(self.finish_listener, [self])
+            del(self.sheet)
+
+        def on_dismiss(self):
+            self.dissmissed = True
+            safe_func_call(self.dismiss_listener, [self])
+
 
 def is_client_version_sufficient(version_to_compare: str) -> bool:
     try:
@@ -2638,10 +2783,10 @@ class _MediaDownloadObserver:
         loop = async_manager.loop
         if notification_id == NotificationCenter.fileLoaded:
             _logger.debug(f"File '{self.target_file_name}' downloaded successfully.")
-            loop.call_soon_threadsafe(self.future.set_result, True)
+            _safe_set_future_result(self.future, True)
         elif notification_id == NotificationCenter.fileLoadFailed:
             _logger.debug(f"File '{self.target_file_name}' download failed.")
-            loop.call_soon_threadsafe(self.future.set_result, False)
+            _safe_set_future_result(self.future, False)
 
 
 async def ensure_media_downloaded(msg_obj: MessageObject) -> bool:
@@ -2661,7 +2806,7 @@ async def ensure_media_downloaded(msg_obj: MessageObject) -> bool:
 
     _logger.debug(f"Starting download for {file_name}...")
 
-    future = async_manager.loop.create_future()
+    future = asyncio.get_running_loop().create_future()
     observer = _MediaDownloadObserver(file_name, future)
     nc = get_notification_center()
 
@@ -2693,6 +2838,22 @@ async def ensure_media_downloaded(msg_obj: MessageObject) -> bool:
     return success
 
 
+def safe_func_call(func: Optional[Callable], args: Optional[List[Any]] = None) -> Any:
+    if func is None:
+        return None
+
+    args = args or []
+
+    try:
+        result = func(*args)
+        if asyncio.iscoroutine(result):
+            return async_manager.run_task(result)
+        return result
+    except Exception:
+        _logger.error("An error occurred when tried to call func safely:", exc_info=True)
+        return None
+
+
 def create_bundle(args: Dict[str, Union[bool, int, str, float]]) -> Bundle:
     bundle = Bundle()
     methods = {
@@ -2708,11 +2869,10 @@ def create_bundle(args: Dict[str, Union[bool, int, str, float]]) -> Bundle:
     return bundle
 
 
-class _RefreshLanguageHook(MethodHook):
-    def after_hooked_method(self, _):
-        _logger.debug("Refreshing locale...")
-        locales_controller.refresh_locale()
-        SettingsManager.reload()
+def _refresh_language_hook(_):
+    _logger.debug("Refreshing locale...")
+    locales_controller.refresh_locale()
+    SettingsManager.reload()
 
 
 def _does_plugin_require_zwylib(plugin_id: str, allow_self=False) -> bool:
@@ -2750,6 +2910,10 @@ def _reload_plugins_require_zwylib():
     if not (plugins := PluginUtils.get_plugins()):
         return
 
+    if _get_app_running_ms() < 15 * 1000:
+        _logger.debug(f"Reload task of plugins require {__name__} was skipped.")
+        return
+
     _logger.debug(f"Reloading plugins require {__name__}...")
 
     try:
@@ -2763,7 +2927,8 @@ def _reload_plugins_require_zwylib():
                 continue
 
             if _does_plugin_require_zwylib(plugin_id):
-                PluginUtils.reload_plugin(plugin_id)
+                run_on_queue(lambda pid=plugin_id: PluginUtils.reload_plugin(pid), delay=2000)
+                _logger.debug(f"Planned reload of '{plugin_id}' plugin.")
     except Exception:
         _logger.error("An error occurred:", exc_info=True)
 
@@ -2783,8 +2948,8 @@ class PluginUtils:
         return None
 
     @classmethod
-    def get_plugin_instance(cls, plugin_id: str) -> Optional[Plugin]:
-        return PluginUtils.get_python_engine().pluginInstances.get(plugin_id)
+    def get_plugin_instance(cls, plugin_id: str) -> Optional[BasePlugin]:
+        return cls.get_python_engine().pluginInstances.get(plugin_id)
 
     @classmethod
     def get_plugins_hashmap(cls) -> Optional[ConcurrentHashMap]:
@@ -2812,11 +2977,11 @@ class PluginUtils:
         def install_callback(error: Optional[str]):
             if error:
                 _logger.error(f"Error installing '{file_path}':", exc_info=Exception(error))
-                loop.call_soon_threadsafe(future.set_result, False)
+                _safe_set_future_result(future, False)
             else:
-                loop.call_soon_threadsafe(future.set_result, True)
+                _safe_set_future_result(future, True)
 
-        loop = async_manager.loop
+        loop = asyncio.get_running_loop()
         future = loop.create_future()
 
         _logger.debug(f"Installing '{os.path.split(file_path)[1]}' plugin...")
@@ -2824,7 +2989,7 @@ class PluginUtils:
         try:
             cls.get_python_engine().loadPluginFromFile(file_path, None, Callback1(install_callback))
         except Exception:
-            future.set_result(False)
+            _safe_set_future_result(future, False)
             _logger.error(f"Error installing '{file_path}':", exc_info=True)
 
         return await future
@@ -2832,8 +2997,30 @@ class PluginUtils:
     @classmethod
     def reload_plugin(cls, plugin_id: str):
         try:
-            cls.get_python_engine().loadPlugin(plugin_id, cls.get_plugin_path(plugin_id))
-            _logger.debug(f"Planned reload of '{plugin_id}'.")
+            engine = cls.get_python_engine()
+            controller = PluginsController.getInstance()
+            was_enabled = engine.pluginInstances.containsKey(plugin_id)
+
+            if was_enabled:
+                engine.setPluginEnabled(plugin_id, False, None)
+
+            old_instance = engine.pluginInstances.remove(plugin_id)
+            if old_instance is not None:
+                try:
+                    old_instance.close()
+                except Exception:
+                    _logger.error("An error:", exc_info=True)
+
+            if controller.plugins.containsKey(plugin_id):
+                controller.plugins.remove(plugin_id)
+
+            engine.loadPlugin(plugin_id, cls.get_plugin_path(plugin_id))
+            if was_enabled:
+                engine.setPluginEnabled(plugin_id, True, None)
+
+            controller.notifyPluginsChanged()
+
+            _logger.debug(f"Plugin '{plugin_id}' was reloaded.")
         except Exception:
             _logger.error("An error occurred:", exc_info=True)
 
@@ -2865,38 +3052,20 @@ class PluginUtils:
             _logger.info(f"Plugin '{plugin_id}' was successfully downloaded and installed.")
 
 
-def hook_max_args_method(clazz, method_name: str, hook_instance: XposedHook):
-    plugin_id = _get_plugin_id_from_stack() or __id__
-    plugin_class_instance = PluginUtils.get_plugin_instance(plugin_id)
-
-    method = max(
-        [i for i in clazz.getDeclaredMethods() if i.getName() == method_name],
-        key=lambda i: i.getParameterCount(),
-        default=None
-    )
-
-    if not method:
-        _logger.warning(f"Failed to hook {method_name}.")
-        return
-
-    method.setAccessible(True)
-    plugin_class_instance.hook_method(method, hook_instance)
+def _get_app_running_ms() -> int:
+    return SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
 
 
-class _OnPluginToggle(MethodHook):
-    def before_hooked_method(self, param: XC_MethodHook.MethodHookParam):
-        try:
-            plugin_id: str = param.args[0]
-            enabled: bool = param.args[1]
+def _on_plugin_toggle(param):
+    plugin_id: str = param.args[0]
+    enabled: bool = param.args[1]
 
-            _CELL_CACHE.pop(plugin_id, None)
+    _CELL_CACHE.pop(plugin_id, None)
 
-            if enabled:
-                _loaded_or_loading_plugins.add(plugin_id)
-            else:
-                _perform_cleanup(plugin_id)
-        except Exception:
-            _logger.error("An error occurred:", exc_info=True)
+    if enabled:
+        _loaded_or_loading_plugins.add(plugin_id)
+    else:
+        _perform_cleanup(plugin_id)
 
 
 def toggle_plugin_autoupdates(pid: str):
@@ -2904,100 +3073,86 @@ def toggle_plugin_autoupdates(pid: str):
     SettingsManager.reload()
 
 
-_SUPPORTS_AUTOUPDATE_TASKS_MANAGE = is_client_version_sufficient("12.5.1")
-if _SUPPORTS_AUTOUPDATE_TASKS_MANAGE:
-    try:
-        from ui.settings import Custom
-        from extera_utils.classes import Base, java_subclass, joverride
-        # noinspection PyUnresolvedReferences
-        from com.exteragram.messenger.plugins.models import CustomSetting
+# noinspection PyPep8Naming,PyUnusedLocal,PyAttributeOutsideInit
+@java_subclass(FrameLayout)
+class PluginCell(Base):
+    def on_post_init(self, context: Context):
+        self.need_divider = False
+        self.setWillNotDraw(False)
 
-        # noinspection PyPep8Naming,PyUnusedLocal,PyAttributeOutsideInit
-        @java_subclass(FrameLayout)
-        class PluginCell(Base):
-            def on_post_init(self, context: Context):
-                self.need_divider = False
-                self.setWillNotDraw(False)
+        self.icon_view = BackupImageView(context)
+        self.icon_view.setRoundRadius(AndroidUtilities.dp(8))
+        self.addView(self.icon_view,
+                     LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, 16, 0, 0, 0))
 
-                self.icon_view = BackupImageView(context)
-                self.icon_view.setRoundRadius(AndroidUtilities.dp(8))
-                self.addView(self.icon_view,
-                             LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, 16, 0, 0, 0))
+        text_layout = LinearLayout(context)
+        text_layout.setOrientation(LinearLayout.VERTICAL)
 
-                text_layout = LinearLayout(context)
-                text_layout.setOrientation(LinearLayout.VERTICAL)
+        self.name_text_view = TextView(context)
+        self.name_text_view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+        self.name_text_view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16)
+        self.name_text_view.setLines(1)
+        self.name_text_view.setSingleLine(True)
 
-                self.name_text_view = TextView(context)
-                self.name_text_view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
-                self.name_text_view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16)
-                self.name_text_view.setLines(1)
-                self.name_text_view.setSingleLine(True)
+        self.author_text_view = TextView(context)
+        self.author_text_view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
+        self.author_text_view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13)
+        self.author_text_view.setLines(1)
+        self.author_text_view.setSingleLine(True)
 
-                self.author_text_view = TextView(context)
-                self.author_text_view.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
-                self.author_text_view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13)
-                self.author_text_view.setLines(1)
-                self.author_text_view.setSingleLine(True)
+        text_layout.addView(self.name_text_view, LayoutHelper.createLinear(MATCH_PARENT, WRAP_CONTENT))
+        text_layout.addView(self.author_text_view,
+                            LayoutHelper.createLinear(MATCH_PARENT, WRAP_CONTENT, 0, 2, 0, 0))
+        self.addView(text_layout,
+                     LayoutHelper.createFrame(MATCH_PARENT, WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL,
+                                              76, 0, 16, 0))
 
-                text_layout.addView(self.name_text_view, LayoutHelper.createLinear(MATCH_PARENT, WRAP_CONTENT))
-                text_layout.addView(self.author_text_view,
-                                    LayoutHelper.createLinear(MATCH_PARENT, WRAP_CONTENT, 0, 2, 0, 0))
-                self.addView(text_layout,
-                             LayoutHelper.createFrame(MATCH_PARENT, WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL,
-                                                      76, 0, 16, 0))
+    def set_data(self, plugin: Plugin, divider: bool):
+        self.need_divider = divider
+        self.name_text_view.setText(plugin.getName() or "Unknown Plugin")
 
-            def set_data(self, plugin: Plugin, divider: bool):
-                self.need_divider = divider
-                self.name_text_view.setText(plugin.getName() or "Unknown Plugin")
+        version = plugin.getVersion() or "1.0"
+        author = plugin.getAuthor() or "Unknown"
+        self.author_text_view.setText(f"v{version} • {author}")
 
-                version = plugin.getVersion() or "1.0"
-                author = plugin.getAuthor() or "Unknown"
-                self.author_text_view.setText(f"v{version} • {author}")
+        show_icon = plugin.getPack() is not None and plugin.getIndex() >= 0
+        pack, index = (plugin.getPack(), plugin.getIndex()) if show_icon else ("exteraPlugins", 0)
+        get_media_data_controller().setPlaceholderImageByIndex(self.icon_view, pack, index, "100_100")
 
-                show_icon = plugin.getPack() is not None and plugin.getIndex() >= 0
-                pack, index = (plugin.getPack(), plugin.getIndex()) if show_icon else ("exteraPlugins", 0)
-                get_media_data_controller().setPlaceholderImageByIndex(self.icon_view, pack, index, "100_100")
+        self.requestLayout()
 
-                self.requestLayout()
-
-            @joverride()
-            def onMeasure(self, widthMeasureSpec: int, heightMeasureSpec: int):
-                super().onMeasure(
-                    View.MeasureSpec.makeMeasureSpec(View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(68), View.MeasureSpec.EXACTLY),
-                )
+    @joverride()
+    def onMeasure(self, widthMeasureSpec: int, heightMeasureSpec: int):
+        super().onMeasure(
+            View.MeasureSpec.makeMeasureSpec(View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(68), View.MeasureSpec.EXACTLY),
+        )
 
 
-        # noinspection PyPep8Naming,PyUnusedLocal,PyAttributeOutsideInit,PyMethodMayBeStatic
-        @java_subclass(CustomSetting.Factory)
-        class PluginCellSettingFactory(Base):
-            @joverride()
-            def create(self, plugin: Plugin, setting: CustomSetting, args):
-                if not args:
-                    return None
+# noinspection PyPep8Naming,PyUnusedLocal,PyAttributeOutsideInit,PyMethodMayBeStatic
+@java_subclass(CustomSetting.Factory)
+class PluginCellSettingFactory(Base):
+    @joverride()
+    def create(self, plugin: Plugin, setting: CustomSetting, args):
+        if not args:
+            return None
 
-                item = UItem.ofFactory(self.getClass())
-                item.object = args
-                return item
+        item = UItem.ofFactory(self.getClass())
+        item.object = args
+        return item
 
-            @joverride()
-            def createView(self, context, list_view, current_account, class_guid, resources_provider):
-                return PluginCell.new_instance(context).java
+    @joverride()
+    def createView(self, context, list_view, current_account, class_guid, resources_provider):
+        return PluginCell.new_instance(context).java
 
-            @joverride()
-            def bindView(self, view, item, divider, adapter, list_view):
-                if item.object:
-                    PluginCell.from_java(view).set_data(item.object, divider)
+    @joverride()
+    def bindView(self, view, item, divider, adapter, list_view):
+        if item.object:
+            PluginCell.from_java(view).set_data(item.object, divider)
 
-            @joverride()
-            def onClick(self, plugin, item, view):
-                toggle_plugin_autoupdates(item.object.getId())
-
-
-        plugin_cell_setting_factory_instance = PluginCellSettingFactory.new_instance().java
-        UItem.UItemFactory.setup(plugin_cell_setting_factory_instance)
-    except Exception:
-        traceback.print_exc()
+    @joverride()
+    def onClick(self, plugin, item, view):
+        toggle_plugin_autoupdates(item.object.getId())
 
 
 class _AutoUpdateConfig:
@@ -3034,375 +3189,524 @@ class _AutoUpdateConfig:
     def set_last_updated(self, plugin_id: str, timestamp: int):
         return self._update_key(plugin_id, "last_updated", timestamp)
 
+    def wipe_timestamp_storage(self):
+        for plugin_id in self._storage.content.keys():
+            self._update_key(plugin_id, "last_updated", 0)
+        _logger.debug("Timestamp storage was wiped.")
+
+
+class _TraceCollapser:
+    PYTHON_TB_REGEX = re.compile(
+        r'(?:Traceback\s+\(most\s+recent\s+call\s+last\):\s*\n'
+        r'(?:[\s\xa0]*File\s+".*?",\s*line\s+\d+.*?\n[\s\xa0\S]*?)+?'
+        r'[\s\xa0]*[\w\.]+(?:Error|Exception|Interrupt|Exit|Warning)?:[^\n]*)',
+        re.MULTILINE | re.IGNORECASE
+    )
+
+    JAVA_LINE_PATTERNS = [
+        re.compile(r'^\s*(?:Caused\s+by:|[a-zA-Z0-9_\.\$]+(?:Exception|Error|Throwable):)'), # Исключение / Caused by
+        re.compile(r'^\s*(?:\.|\b)?at\b'),                                                # at ... или .at ...
+        re.compile(r'^\s*\.\.\.\s+\d+\s+more')                                            # ... X more
+    ]
+
+    @classmethod
+    def _is_java_tb_line(cls, line: str) -> bool:
+        stripped = line.strip()
+        if not stripped:
+            return False
+        return any(pattern.search(stripped) for pattern in cls.JAVA_LINE_PATTERNS)
+
+    @classmethod
+    def process_java_tracebacks(cls, text: str) -> str:
+        lines = text.split('\n')
+        result = []
+        current_block = []
+
+        for line in lines:
+            if cls._is_java_tb_line(line):
+                current_block.append(line)
+            else:
+                if current_block:
+                    block_str = "\n".join(current_block)
+                    if len(current_block) > 1 or "at " in block_str or "Exception" in block_str:
+                        result.append(f"<blockquote collapsed>{block_str}</blockquote>")
+                    else:
+                        result.append(block_str)
+                    current_block = []
+                result.append(line)
+
+        if current_block:
+            block_str = "\n".join(current_block)
+            if len(current_block) > 1 or "at " in block_str or "Exception" in block_str:
+                result.append(f"<blockquote collapsed>{block_str}</blockquote>")
+            else:
+                result.append(block_str)
+
+        return "\n".join(result)
+
+    @classmethod
+    def wrap_tracebacks_in_html(cls, text: str) -> str:
+        if not text:
+            return text
+
+        if "Traceback (most recent call last):" in text:
+            def _py_replacer(m: re.Match) -> str:
+                return f"<blockquote collapsed>{m.group(0).strip()}</blockquote>"
+            text = cls.PYTHON_TB_REGEX.sub(_py_replacer, text)
+
+        text = cls.process_java_tracebacks(text)
+        return text
+
+    @classmethod
+    def handle_send_message_hook(cls, params, _: int) -> HookResult:
+        try:
+            if not is_client_version_sufficient("12.4.1"):
+                return HookResult()
+
+            from extera_utils import text_formatting
+
+            formatted_text = cls.wrap_tracebacks_in_html(text := params.message)
+            if formatted_text == text:
+                return HookResult()
+
+            parsed = text_formatting.parse_text(formatted_text, parse_mode="HTML")
+            new_entities = arraylist_to_list(params.entities) if params.entities else []
+            new_entities += parsed.get("entities") or []
+
+            params.message = parsed.get("message")
+            params.entities = iterable_to_arraylist(new_entities)
+
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+        except Exception:
+            _logger.error("Error in traceback wrapper hook:", exc_info=True)
+            return HookResult()
+
 
 @dataclass
-class _MkStatsClientData:
-    plugin_id: str
-    plugin_version: str
-    client_name: str
-    client_version: str
-    install_token: str
-    device_fingerprint: str
-    api_base_url: str
+class ExpandableOption:
+    text: str
+    settings_entry: SettingEntry
+    on_toggle: Optional[Callable[[bool], None]] = None
 
-    @staticmethod
-    def create_handshake_payload(
-            plugin_id: str,
-            version: str,
-            client_name: str,
-            client_version: str,
-            user_hash: str,
-            device_fingerprint: str
-    ) -> dict:
-        return {
-            "plugin_id": plugin_id,
-            "version": version,
-            "client_name": client_name,
-            "client_version": client_version,
-            "user_hash": user_hash,
-            "device_fingerprint": device_fingerprint,
-        }
+    def set_value(self, value: bool):
+        self.settings_entry.set(value)
+        safe_func_call(self.on_toggle, [value])
 
-    def to_dict(self, user_hash: str, event: Optional[str] = None, count: Optional[int] = None) -> dict:
-        payload = {
-            "plugin_id": self.plugin_id,
-            "version": self.plugin_version,
-            "client_name": self.client_name,
-            "client_version": self.client_version,
-            "install_token": self.install_token,
-            "user_hash": user_hash,
-            "device_fingerprint": self.device_fingerprint,
-            "timestamp": int(time.time()),
-        }
-        if event:
-            payload["event"] = event
-        if count is not None:
-            payload["count"] = count
-        return payload
+    def toggle(self):
+        self.set_value(not self.settings_entry.get())
 
-
-class _MkStats:
-    def __init__(self):
-        self._cache = JsonCacheFile(
-            "zwylib__mk_stats_cache",
-            {
-                "device_id": "",
-                "install_token": "",
-            }
+    def as_settings_option(self) -> Custom:
+        return Custom(
+            item=UItem.asRoundCheckbox(-1, self.text).setChecked(self.settings_entry.get()).pad(),
+            on_click=lambda _, opt=self: opt.toggle(),
         )
 
-        self._task: Optional[asyncio.Future] = None
-        self._stop_event = asyncio.Event()
-        self._client_data: Optional[_MkStatsClientData] = None
-        self._handshake_in_progress = False
 
-    def _update_token(self, token: str):
-        self._cache.json_content["install_token"] = token
-        self._cache.write()
-        if self._client_data:
-            self._client_data.install_token = token
-        _stats_logger.debug(f"Install token updated: {'[SET]' if token else '[CLEARED]'}.")
+@dataclass
+class ExpandableSwitchDispatcher:
+    main_switch_text: str
+    connected_options: List[ExpandableOption]
+    plugin_id: str
+    collapsed: bool = field(default=True, init=False)
 
-    def _get_device_id(self) -> str:
-        if not self._cache.json_content.get("device_id"):
-            self._cache.json_content["device_id"] = uuid.uuid4().hex
-            self._cache.write()
-            _stats_logger.debug("Generated new device_id.")
-        return self._cache.json_content["device_id"]
-
-    @staticmethod
-    def _generate_user_hash(device_id: str, plugin_id: str) -> str:
-        payload = f"{device_id}:{plugin_id}:mkstats:v1"
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-    @staticmethod
-    def _generate_device_fingerprint(device_id: str) -> str:
-        payload = f"{device_id}:mkstats:device:v1"
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-    @staticmethod
-    def _normalize_api_base(url: str) -> str:
-        base = url.rstrip("/")
-        return f"{base}/v1" if base.endswith("/api") else base
-
-    @staticmethod
-    def _get_client_info() -> Tuple[str, str]:
+    def generate_option_list(self) -> List[Custom]:
         try:
-            raw_client_name = LocaleController.getString("exteraAppName")
-            is_extera = not "LOC_ERR" in raw_client_name
-            is_ayu = raw_client_name == "AyuGram"
-
-            if is_ayu:
-                client_name = "AyuGram"
-            elif is_extera:
-                client_name = "exteraGram"
-            else:
-                client_name = "unknown"
-
-            client_version = BuildVars.BUILD_VERSION_STRING
-
-            _stats_logger.debug(f"Client detection: name='{client_name}', version='{client_version}'.")
-            return client_name, client_version
-        except Exception:
-            _stats_logger.debug("Failed to get client info:", exc_info=True)
-            return "unknown", "unknown"
-
-    @staticmethod
-    async def _post_json(url: str, payload: dict) -> dict:
-        safe_payload = payload.copy()
-        if "install_token" in safe_payload:
-            safe_payload["install_token"] = "[HIDDEN]"
-        if "user_hash" in safe_payload:
-            safe_payload["user_hash"] = safe_payload["user_hash"][:16] + "..."
-
-        _stats_logger.debug(f"Sending POST to {url} | payload: {safe_payload}.")
-
-        def _sync_post():
-            try:
-                data = json.dumps(payload).encode("utf-8")
-                request = urllib.request.Request(
-                    url, data=data, headers={"Content-Type": "application/json"}
+            entries = [
+                Custom(
+                    item=UItem.asExteraExpandableSwitch(
+                        -1, self.main_switch_text,
+                        f"{self.get_selected_count()}/{self.get_selected_count(force=True)}",
+                        OnClickListener(lambda _: self.toggle_all())
+                    ).setCollapsed(self.collapsed).setChecked(self.is_selected_all()),
+                    on_click=self.toggle_collapsed,
                 )
-                with urllib.request.urlopen(request, timeout=10) as response:
-                    body = response.read().decode("utf-8")
-                    output = json.loads(body) if body else {}
-                    output["_http_status"] = getattr(response, "status", 200)
-                    return output
-            except urllib.error.HTTPError as error:
-                try:
-                    body = error.read().decode("utf-8")
-                    output = json.loads(body) if body else {"raw": body}
-                except Exception:
-                    output = {"raw": ""}
-                output["_http_status"] = getattr(error, "code", 0)
-                _stats_logger.debug(f"HTTPError {error.code} on {url}: {output.get('raw', '')[:300]}.")
-                return output
-            except Exception as e:
-                _stats_logger.debug(f"POST request to {url} failed:", exc_info=True)
-                return {"_http_status": 0, "error": str(e)}
+            ]
 
-        try:
-            result = await asyncio.to_thread(_sync_post)
-            _stats_logger.debug(f"Response from {url}: status={result.get('_http_status')}.")
-            return result
+            if self.collapsed:
+                return entries
+
+            entries += [i.as_settings_option() for i in self.connected_options]
+            return entries
         except Exception:
-            _stats_logger.debug("Failed to run _post_json in thread:", exc_info=True)
-            return {"_http_status": 0}
+            _logger.error("An error occurred:", exc_info=True)
+            return []
 
-    @staticmethod
-    async def _solve_pow(challenge: str, difficulty: int) -> Optional[str]:
-        def _sync_solve():
-            try:
-                target_diff = max(1, difficulty)
-                deadline = time.time() + MK_STATS_POW_SOLVE_SECONDS
-                prefix = "0" * target_diff
-                nonce = 0
+    def toggle_collapsed(self, view):
+        self.collapsed = not self.collapsed
+        cast(TextCheckCell2, view).setCollapsed(self.collapsed)
+        SettingsManager.reload(self.plugin_id)
 
-                while time.time() < deadline:
-                    candidate = format(nonce, "x")
-                    if hashlib.sha256(f"{challenge}:{candidate}".encode("utf-8")).hexdigest().startswith(prefix):
-                        _stats_logger.debug(f"POW solved with nonce {candidate}.")
-                        return candidate
-                    nonce += 1
-                _stats_logger.debug("POW solve timeout.")
-                return None
-            except Exception:
-                _stats_logger.debug("POW solving error:", exc_info=True)
-                return None
+    def get_selected_count(self, force=False) -> int:
+        return len([opt for opt in self.connected_options if opt.settings_entry.get() or force])
 
-        return await asyncio.to_thread(_sync_solve)
+    def is_selected_all(self) -> bool:
+        return self.get_selected_count() == self.get_selected_count(force=True)
 
-    async def _handshake(self, plugin_id: str, plugin_version: str) -> Optional[str]:
-        if self._handshake_in_progress:
-            _stats_logger.debug("Handshake already in progress, skipping duplicate.")
-            return None
+    def toggle_all(self):
+        checked = not self.is_selected_all()
+        for option in self.connected_options:
+            option.set_value(checked)
 
-        self._handshake_in_progress = True
-        try:
-            device_id = self._get_device_id()
-            client_name, client_version = self._get_client_info()
 
-            payload = _MkStatsClientData.create_handshake_payload(
-                plugin_id=plugin_id,
-                version=plugin_version,
-                client_name=client_name,
-                client_version=client_version,
-                user_hash=self._generate_user_hash(device_id, plugin_id),
-                device_fingerprint=self._generate_device_fingerprint(device_id)
+class ExpandableSwitchManager:
+    hub: Dict[str, ExpandableSwitchDispatcher] = {}
+
+    @classmethod
+    def generate(cls, main_switch_text: str, connected_options: List[ExpandableOption]) -> List[Custom]:
+        if main_switch_text not in cls.hub:
+            cls.hub[main_switch_text] = ExpandableSwitchDispatcher(
+                main_switch_text,
+                connected_options,
+                _get_plugin_id_from_stack(__id__)
             )
+        return cls.hub[main_switch_text].generate_option_list()
 
-            api_base = self._normalize_api_base(MK_STATS_API_URL)
-            _stats_logger.debug("Starting handshake.")
 
-            response = await self._post_json(f"{api_base}/handshake", payload)
+def _get_type_name(obj) -> str:
+    return type(obj).__name__
 
-            if token := response.get("install_token"):
-                self._update_token(token)
-                _stats_logger.debug("Handshake successful (direct token).")
-                return token
 
-            challenge = response.get("pow_challenge")
-            if response.get("pow_required") and challenge:
-                _stats_logger.debug(f"POW required, difficulty: {response.get('pow_difficulty')}")
-                nonce = await self._solve_pow(challenge, int(response.get("pow_difficulty", 1)))
+def _get_reflection_member_name(member: Union[Method, Constructor]) -> str:
+    if isinstance(member, Method):
+        return member.getName()
+    elif isinstance(member, Constructor):
+        return f"{member.getDeclaringClass().getName()} ({member.getParameterCount()} args)"
+    return "unknown"
 
-                if nonce:
-                    payload["pow_challenge"] = challenge
-                    payload["pow_nonce"] = nonce
-                    _stats_logger.debug("Sending handshake with solved POW")
-                    response = await self._post_json(f"{api_base}/handshake", payload)
 
-                    if token := response.get("install_token"):
-                        self._update_token(token)
-                        _stats_logger.info("Handshake successful after POW.")
-                        return token
+def _hook_filters_to_arraylist(filters: Union[Callable, List, None], hook_instance: Any) -> ArrayList:
+    if callable(filters):
+        filters = filters(hook_instance)
+    return iterable_to_arraylist(filters or [], int_auto_convert=False)
 
-            _stats_logger.warning("Handshake failed - no valid token received.")
-            return None
 
-        except Exception:
-            _stats_logger.debug("Unexpected error during handshake:", exc_info=True)
-            return None
-        finally:
-            self._handshake_in_progress = False
-
-    async def _start_internal(self, plugin_id: str, plugin_version: str):
+def _wrap_hook_callback(
+        member: Member,
+        callback: Callable[[XC_MethodHook.MethodHookParam], None]
+) -> Callable[[XC_MethodHook.MethodHookParam], None]:
+    def wrapped_hook_callback(param):
         try:
-            token = self._cache.json_content.get("install_token")
-            if not token:
-                _stats_logger.debug("No token found in cache → performing handshake.")
-                token = await self._handshake(plugin_id, plugin_version)
-
-            if not token:
-                _stats_logger.warning("mkStats disabled: initial handshake failed.")
-                return
-
-            device_id = self._get_device_id()
-            client_name, client_version = self._get_client_info()
-
-            self._client_data = _MkStatsClientData(
-                plugin_id=plugin_id,
-                plugin_version=plugin_version,
-                client_name=client_name,
-                client_version=client_version,
-                install_token=token,
-                device_fingerprint=self._generate_device_fingerprint(device_id),
-                api_base_url=self._normalize_api_base(MK_STATS_API_URL)
-            )
-
-            _stats_logger.info(f"mkStats started successfully → {client_name} {client_version}.")
-            await self._ping_loop()
-
+            return safe_func_call(callback, [param])
         except Exception:
-            _stats_logger.debug("Critical error in _start_internal:", exc_info=True)
+            _hu_logger.error(f"An unexpected error occurred in '{_get_reflection_member_name(member)}' hook:", exc_info=True)
+            return None
+    return wrapped_hook_callback
 
-    async def _ping_loop(self):
-        backoff = 0
-        handshake_backoff = 0
 
-        while not self._stop_event.is_set():
-            if not self._client_data or not self._client_data.install_token:
-                _stats_logger.debug("Ping loop: waiting for valid client_data...")
+class HookUtils:
+    @classmethod
+    def __get_java_callback_instance(
+            cls,
+            plugin_id: str,
+            xposed_hook: Optional[Any] = None,
+            priority: Optional[int] = None,
+            *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None
+    ):
+        if xposed_hook is None and before is None and after is None:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        if ExteraConfig.pluginsSafeMode:
+            return None
+
+        java_callback_instance = None
+
+        if xposed_hook:
+            if isinstance(xposed_hook, MethodReplacement):
+                if priority is not None:
+                    java_callback_instance = PyMethodReplacement(plugin_id, xposed_hook, priority)
+                else:
+                    java_callback_instance = PyMethodReplacement(plugin_id, xposed_hook)
+            elif isinstance(xposed_hook, MethodHook):
+                if priority is not None:
+                    java_callback_instance = PyMethodHook(plugin_id, xposed_hook, priority)
+                else:
+                    java_callback_instance = PyMethodHook(plugin_id, xposed_hook)
+
+                if hasattr(method := getattr(xposed_hook, PluginsConstants.Xposed.BEFORE_HOOKED_METHOD, None), PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setBeforeHookedFilters(_hook_filters_to_arraylist(getattr(method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+                if hasattr(method := getattr(xposed_hook, PluginsConstants.Xposed.AFTER_HOOKED_METHOD, None), PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setAfterHookedFilters(_hook_filters_to_arraylist(getattr(method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+            elif hasattr(xposed_hook, PluginsConstants.Xposed.REPLACE_HOOKED_METHOD):
+                if priority is not None:
+                    java_callback_instance = PyMethodReplacement(plugin_id, xposed_hook, priority)
+                else:
+                    java_callback_instance = PyMethodReplacement(plugin_id, xposed_hook)
+            elif hasattr(xposed_hook, PluginsConstants.Xposed.BEFORE_HOOKED_METHOD) or hasattr(xposed_hook, PluginsConstants.Xposed.AFTER_HOOKED_METHOD):
+                if priority is not None:
+                    java_callback_instance = PyMethodHook(plugin_id, xposed_hook, priority)
+                else:
+                    java_callback_instance = PyMethodHook(plugin_id, xposed_hook)
+
+                if hasattr(method := getattr(xposed_hook, PluginsConstants.Xposed.BEFORE_HOOKED_METHOD, None), PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setBeforeHookedFilters(_hook_filters_to_arraylist(getattr(method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+                if hasattr(method := getattr(xposed_hook, PluginsConstants.Xposed.AFTER_HOOKED_METHOD, None), PluginsConstants.Xposed.HOOK_FILTERS):
+                    java_callback_instance.setAfterHookedFilters(_hook_filters_to_arraylist(getattr(method, PluginsConstants.Xposed.HOOK_FILTERS), xposed_hook))
+        elif (before or after) and (not before or isinstance(before, Callable)) and (not after or isinstance(after, Callable)):
+            base_hook = BaseHook(None, before=before, after=after, before_filters=before_filters, after_filters=after_filters)
+            args = [base_hook]
+            if priority is not None:
+                args.append(priority)
+
+            java_callback_instance = PyMethodHook(plugin_id, *args)
+
+            if before_filters:
+                java_callback_instance.setBeforeHookedFilters(_hook_filters_to_arraylist(getattr(base_hook.before_hooked_method, PluginsConstants.Xposed.HOOK_FILTERS), base_hook))
+            if after_filters:
+                java_callback_instance.setAfterHookedFilters(_hook_filters_to_arraylist(getattr(base_hook.after_hooked_method, PluginsConstants.Xposed.HOOK_FILTERS), base_hook))
+        else:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        return java_callback_instance
+
+    @classmethod
+    def hook(
+            cls,
+            plugin_id: str,
+            method_or_constructor: Member,
+            xposed_hook: Optional[Any] = None,
+            priority: Optional[int] = None,
+            *,
+            before: Optional[Callable] = None,
+            after: Optional[Callable] = None,
+            before_filters: Optional[List[Any]] = None,
+            after_filters: Optional[List[Any]] = None
+    ) -> Optional[XC_MethodHook.Unhook]:
+        if xposed_hook is None and before is None and after is None:
+            raise TypeError("xposed_hook or before or after cannot be None")
+
+        if ExteraConfig.pluginsSafeMode:
+            return None
+
+        unhook = None
+        try:
+            java_callback_instance = cls.__get_java_callback_instance(
+                plugin_id, xposed_hook, priority, before=before, after=after,
+                before_filters=before_filters, after_filters=after_filters
+            )
+            if java_callback_instance is not None:
+                unhook = XposedBridge.hookMethod(method_or_constructor, java_callback_instance)
+                PluginsController.getInstance().addXposedHook(plugin_id, unhook)
+                return unhook
+            else:
+                _logger.error(f"Could not determine hook type for {type(xposed_hook or before or after).__name__}.")
+                return None
+
+        except Exception as e:
+            _logger.error(f"Error while hooking method {method_or_constructor.getName()}: {e}")
+            if unhook is not None:
+                _logger.error("An error occurred after the hook was created, attempting to unhook it immediately.")
+                unhook.unhook()
+            return None
+
+    @classmethod
+    def unhook(cls, unhook: XC_MethodHook.Unhook, plugin_id: Optional[str] = None):
+        plugin_id = plugin_id or _get_plugin_id_from_stack(__id__)
+        PluginsController.getInstance().removeXposedHook(plugin_id, unhook)
+
+    @classmethod
+    def get_private_field(cls, obj: JObject, field_name: str) -> Optional[Any]:
+        if not isinstance(obj, JObject) or not isinstance(field_name, str):
+            return None
+
+        try:
+            field = None
+
+            current_class = obj.getClass()
+            while current_class is not None:
                 try:
-                    await asyncio.wait_for(self._stop_event.wait(), timeout=5.0)
-                except asyncio.TimeoutError:
-                    continue
+                    field = current_class.getDeclaredField(field_name)
+                    break
                 except Exception:
-                    _stats_logger.debug("Error while waiting in guard clause:", exc_info=True)
-                continue
+                    current_class = current_class.getSuperclass()
 
-            try:
-                user_hash = self._generate_user_hash(self._get_device_id(), self._client_data.plugin_id)
-                payload = self._client_data.to_dict(user_hash=user_hash)
+            if field is None:
+                return None
 
-                safe_payload = payload.copy()
-                safe_payload["install_token"] = "[HIDDEN]"
-                _stats_logger.debug(f"Sending ping | payload: {safe_payload}.")
+            field.setAccessible(True)
+            value = field.get(obj)
+            return value
+        except Exception:
+            _logger.error(f"Error accessing field '{field_name}' on {obj}:", exc_info=True)
+            return None
 
-                response = await self._post_json(f"{self._client_data.api_base_url}/data", payload)
-                status = int(response.get("_http_status", 0))
+    @classmethod
+    def find_method_by_args_count(cls, clazz: Union[JClass, JavaClass], method_name: str, args_count: int = 0) -> Optional[Method]:
+        if not clazz or not isinstance(clazz, (JClass, JavaClass)):
+            _hu_logger.warning(f"Error: got {_get_type_name(clazz)} instead of Class object")
+            return None
 
-                match status:
-                    case 200:
-                        backoff = 0
-                        handshake_backoff = 0
-                        _stats_logger.debug("Ping successful.")
+        if isinstance(clazz, JavaClass):
+            clazz = clazz.getClass()
 
-                    case 401:
-                        _stats_logger.warning("Received 401 - invalid token. Starting re-handshake...")
-                        self._update_token("")
-                        new_token = await self._handshake(self._client_data.plugin_id, self._client_data.plugin_version)
-                        if new_token:
-                            handshake_backoff = 0
-                        else:
-                            handshake_backoff = min(300, max(10, handshake_backoff * 2 or 10))
-                            _stats_logger.debug(f"Re-handshake failed, waiting {handshake_backoff}s before retry.")
+        method = next((
+            i for i in clazz.getDeclaredMethods()
+            if i.getName() == method_name and i.getParameterCount() == args_count
+        ), None)
 
-                    case 429:
-                        backoff = min(21600, max(60, (backoff * 2) if backoff else 60))
-                        _stats_logger.debug(f"Rate limited (429), backoff={backoff}s.")
+        if not method:
+            _hu_logger.warning(f"Cannot find method '{method_name}' for class '{clazz.getName()}' ({args_count} args).")
+            return None
 
-                    case _:
-                        if status != 0:
-                            _stats_logger.debug(f"Ping returned unexpected status: {status}.")
+        method.setAccessible(True)
+        return method
 
-            except Exception:
-                _stats_logger.debug("Error in ping loop:", exc_info=True)
+    @classmethod
+    def find_method_by_args(cls, clazz: Union[JClass, JavaClass], method_name: str, python_arg_types: List[JClass]) -> Optional[Method]:
+        if not clazz or not isinstance(clazz, (JClass, JavaClass)):
+            _hu_logger.warning(f"Error: got {_get_type_name(clazz)} instead of Class object")
+            return None
 
-            wait_seconds = (backoff or MK_STATS_PING_INTERVAL) + random.randint(0, 60)
-            if handshake_backoff > 0:
-                wait_seconds = max(wait_seconds, handshake_backoff)
+        if isinstance(clazz, JavaClass):
+            clazz = clazz.getClass()
 
-            try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=wait_seconds)
-            except asyncio.TimeoutError:
-                continue
-            except Exception:
-                _stats_logger.debug("Unexpected error while waiting for next ping:", exc_info=True)
+        def do_args_types_match(java_arg_types: List[JClass]):
+            for py_arg, j_arg in zip(python_arg_types, list(java_arg_types)):
+                if j_arg != py_arg:
+                    return False
+            return True
 
-    def start(self, plugin_id: str, plugin_version: str):
-        if self._task and not self._task.done():
-            _stats_logger.debug("mkStats loop already running, skipping start request.")
+        method = next((
+            i for i in clazz.getDeclaredMethods()
+            if i.getName() == method_name and do_args_types_match(list(i.getParameterTypes()))
+        ), None)
+
+        if not method:
+            _hu_logger.warning(f"Cannot find method '{method_name}' for class '{clazz.getName()}' ({python_arg_types}).")
+            return None
+
+        method.setAccessible(True)
+        return method
+
+    @classmethod
+    def find_max_args_method(cls, clazz: Union[JClass, JavaClass], method_name: str):
+        if not clazz or not isinstance(clazz, (JClass, JavaClass)):
+            _hu_logger.warning(f"Error: got {_get_type_name(clazz)} instead of Class object")
+            return None
+
+        if isinstance(clazz, JavaClass):
+            clazz = clazz.getClass()
+
+        method = max(
+            [i for i in clazz.getDeclaredMethods() if i.getName() == method_name],
+            key=lambda i: i.getParameterCount(),
+            default=None
+        )
+
+        if not method:
+            _hu_logger.warning(f"Cannot find method '{method_name}' for class '{clazz.getName()}'.")
+            return None
+
+        method.setAccessible(True)
+        return method
+
+    @classmethod
+    def hook_before(cls, member: Member, callback: Callable[[XC_MethodHook.MethodHookParam], None], **kwargs):
+        if not isinstance(member, Member):
+            _hu_logger.warning(f"Invalid 'member' parameter: expected Member instance, got {_get_type_name(member)}")
+            return None
+
+        if not callable(callback):
+            _hu_logger.warning(f"Invalid 'callback' parameter: expected callable, got {_get_type_name(callback)}")
+            return None
+
+        kwargs.pop("before", None)
+        return cls.hook(
+            plugin_id=_get_plugin_id_from_stack(__id__),
+            method_or_constructor=member,
+            before=_wrap_hook_callback(member, callback),
+            **kwargs
+        )
+
+    @classmethod
+    def hook_after(cls, member: Member, callback: Callable[[XC_MethodHook.MethodHookParam], None], **kwargs):
+        if not isinstance(member, Member):
+            _hu_logger.warning(f"Invalid 'member' parameter: expected Member instance, got {_get_type_name(member)}")
+            return None
+
+        if not callable(callback):
+            _hu_logger.warning(f"Invalid 'callback' parameter: expected callable, got {_get_type_name(callback)}")
+            return None
+
+        kwargs.pop("after", None)
+        return cls.hook(
+            plugin_id=_get_plugin_id_from_stack(__id__),
+            method_or_constructor=member,
+            after=_wrap_hook_callback(member, callback),
+            **kwargs
+        )
+
+    @classmethod
+    def hook_replace(cls, member: Member, callback: Callable[[XC_MethodHook.MethodHookParam], None], **kwargs):
+        if not isinstance(member, Member):
+            _hu_logger.warning(f"Invalid 'member' parameter: expected Member instance, got {_get_type_name(member)}")
+            return None
+
+        if not callable(callback):
+            _hu_logger.warning(f"Invalid 'callback' parameter: expected callable, got {_get_type_name(callback)}")
+            return None
+
+        callback = _wrap_hook_callback(member, callback)
+
+        class ReplaceHook(MethodReplacement):
+            def replace_hooked_method(self, param):
+                return callback(param)
+
+        kwargs.pop("xposed_hook", None)
+        return cls.hook(
+            plugin_id=_get_plugin_id_from_stack(__id__),
+            method_or_constructor=member,
+            xposed_hook=ReplaceHook(),
+            **kwargs
+        )
+
+
+# compatibility for plugins using zwylib <2.0.6
+def hook_max_args_method(clazz: JClass, method_name: str, hook_instance: XposedHook):
+    method = HookUtils.find_max_args_method(clazz, method_name)
+    if not method:
+        _hu_logger.warning(f"Failed to hook {method_name}.")
+        return
+
+    HookUtils.hook(
+        _get_plugin_id_from_stack(__id__),
+        method, hook_instance
+    )
+
+
+def _safe_set_future_result(future: Future, result: Any) -> None:
+    if future.done():
+        return
+
+    try:
+        loop = future.get_loop()
+        if loop.is_closed():
             return
 
-        self._stop_event.clear()
-        self._task = async_manager.run_task(self._start_internal(plugin_id, plugin_version))
-        _stats_logger.debug("mkStats loop start requested.")
+        loop.call_soon_threadsafe(future.set_result, result)
+    except Exception:
+        _async_logger.error("Failed to set future result:", exc_info=True)
 
-    def stop(self):
-        self._stop_event.set()
-        if self._task:
-            self._task.cancel()
-            self._task = None
-        _stats_logger.debug("mkStats loop stop requested.")
 
-    def track_event(self, event: str, count: int = 1):
-        if not (self._client_data and self._client_data.install_token):
-            _stats_logger.debug(f"track_event('{event}') skipped - no active session.")
+def _safe_set_future_exception(future: Future, exc: BaseException) -> None:
+    if future.done():
+        return
+
+    try:
+        loop = future.get_loop()
+        if loop.is_closed():
             return
 
-        async def _send():
-            try:
-                user_hash = self._generate_user_hash(self._get_device_id(), self._client_data.plugin_id)
-                payload = self._client_data.to_dict(user_hash=user_hash, event=event, count=count)
+        loop.call_soon_threadsafe(future.set_exception, exc)
+    except Exception:
+        _async_logger.error("Failed to set future exception:", exc_info=True)
 
-                safe_payload = payload.copy()
-                safe_payload["install_token"] = "[HIDDEN]"
-                _stats_logger.debug(f"Sending event '{event}' | payload: {safe_payload}.")
 
-                response = await self._post_json(f"{self._client_data.api_base_url}/event", payload)
-                status = int(response.get("_http_status", 0))
-
-                if status == 401:
-                    _stats_logger.warning("Event returned 401.")
-                    self._update_token("")
-                elif status not in (200, 0):
-                    _stats_logger.debug(f"Event '{event}' returned status {status}.")
-            except Exception:
-                _stats_logger.debug(f"Failed to send event '{event}':", exc_info=True)
-
-        async_manager.run_task(_send())
-
+plugin_cell_setting_factory_instance = PluginCellSettingFactory.new_instance().java
+UItem.UItemFactory.setup(plugin_cell_setting_factory_instance)
 
 logging.setLoggerClass(_CustomLogger)
 
@@ -3411,7 +3715,7 @@ _cmd_logger = build_log(f"{__id__}.commands")
 _au_logger = build_log(f"{__id__}.autoupdater")
 _req_logger = build_log(f"{__id__}.requests")
 _async_logger = build_log(f"{__id__}.async")
-_stats_logger = build_log(f"{__id__}.stats")
+_hu_logger = build_log(f"{__id__}.hookutils")
 
 _bulletin = build_bulletin_helper()
 _loaded_or_loading_plugins: Set[str] = {__id__}
@@ -3420,20 +3724,14 @@ _AU_CHANNEL_USERNAME = "zwyPlugins"
 _AU_CHANNEL_ID = 2521243181
 _AU_MSG_ID = 48
 
-MK_STATS_API_URL = "https://mkstats.mk69.su/api"
-MK_STATS_PING_INTERVAL = 1500
-MK_STATS_POW_SOLVE_SECONDS = 6
-
-_CELL_CACHE: Dict[str, "Custom"] = {}
+_CELL_CACHE: Dict[str, Custom] = {}
 
 DEFAULT_COMMAND_PREFIX = "."
-_ALLOWED_ARG_TYPES_SIGNATURE = Union[str, int, float, bool, None, Any]
 _ALLOWED_ARG_TYPES = (str, int, float, bool, Any)
 _ALLOWED_ORIGIN = (Union, Optional)
 _stub_command_signature = inspect.signature(_InternalCmdUtils.stub_command_callback)
 _stub_command_args = [_ArgSpec.from_parameter(param) for param in _stub_command_signature.parameters.values()]
 
-_plugins_dir = file_utils.get_plugins_dir()
 _CACHE_DIRECTORY = os.path.join(_plugins_dir, "cache")
 _COMPANION_PATH = os.path.join(_plugins_dir, "zwylib_companion", "__init__.py")
 
@@ -3443,7 +3741,6 @@ command_manager = _CommandManager()
 async_manager = _AsyncManager()
 locales_controller = _LocalesController()
 autoupdate_config = _AutoUpdateConfig()
-_mk_stats = _MkStats()
 
 L = locales_controller.generate_locale_class(_locales)
 
@@ -3474,12 +3771,20 @@ class ZwyLib(BasePlugin):
         _cmd_logger.debug("Command manager registered.")
 
         self.add_on_send_message_hook(priority=999)
-        hook_max_args_method(PythonPluginsEngine.getClass(), "unloadPlugin", _OnPluginUnloadHook())
-        hook_max_args_method(LocaleController.getClass(), "applyLanguage", _RefreshLanguageHook())
-        hook_max_args_method(PluginsController.getClass(), "setPluginEnabled", _OnPluginToggle())
-        _logger.debug("Hooked.")
 
-        # _mk_stats.start(__id__, __version__)
+        HookUtils.hook_before(
+            HookUtils.find_max_args_method(PythonPluginsEngine.getClass(), "unloadPlugin"),
+            _on_plugin_unload_hook
+        )
+        HookUtils.hook_after(
+            HookUtils.find_max_args_method(LocaleController.getClass(), "applyLanguage"),
+            _refresh_language_hook
+        )
+        HookUtils.hook_before(
+            HookUtils.find_max_args_method(PluginsController.getClass(), "setPluginEnabled"),
+            _on_plugin_toggle
+        )
+        _logger.debug("Hooked.")
 
         run_on_queue(_reload_plugins_require_zwylib)
 
@@ -3502,15 +3807,19 @@ class ZwyLib(BasePlugin):
 
         _CELL_CACHE.clear()
 
-        _mk_stats.stop()
-
         _logger.info("Unloaded.")
 
     def create_settings(self):
         return _PrefsGenerator.generate_entries()
 
     def on_send_message_hook(self, account, params) -> HookResult:
-        result = command_manager.handle_send_message_hook(params, account)
-        if result.strategy != HookStrategy.DEFAULT:
-            return result
+        handlers = [
+            command_manager.handle_send_message_hook,
+            _TraceCollapser.handle_send_message_hook,
+        ]
+
+        for handler in handlers:
+            result = handler(params, account)
+            if result.strategy != HookStrategy.DEFAULT:
+                return result
         return HookResult()

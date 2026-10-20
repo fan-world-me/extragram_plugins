@@ -19,33 +19,41 @@ in your plugin’s description as a thank you for the contribution. Thanks ♥
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⣿⠿⠋⠀
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠁⠀
 """
+import lzma
+import base64
+import random
+import asyncio
+from dataclasses import dataclass
+from typing import Any, List, Optional
 
-from typing import Dict, Callable, List
-
-from base_plugin import BasePlugin, HookResult, XposedHook, MethodHook, MethodReplacement
-from hook_utils import get_private_field, set_private_field
-from client_utils import get_messages_controller, run_on_queue, get_last_fragment
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from client_utils import get_messages_controller, get_send_messages_helper, get_user_config, run_on_queue, get_last_fragment
+from android_utils import run_on_ui_thread
+from ui.alert import AlertDialogBuilder
 from ui.bulletin import BulletinHelper
 
 from java import jclass
+from java.nio import ByteBuffer
 from java.util import ArrayList
-from java.lang import Boolean, Integer, Long
-from android.view import View
-from org.telegram.messenger import MessageObject
-from org.telegram.tgnet import TLRPC, TLObject
+
+from android.os import Build
+from dalvik.system import InMemoryDexClassLoader
+
+from org.telegram.tgnet import TLRPC
+from org.telegram.messenger import MessageObject, ApplicationLoader
 
 __name__ = "NoForwardLimit"
 __description__ = (
     "Removes the limit of 100 forward and delete messages.\n\n"
-    "> Requires **[ZwyLib](https://t.me/zwyPlugins/48)** v2.0.0 or greater!"
+    "> Requires **[ZwyLib](https://t.me/zwyPlugins/48)** v2.0.6 or greater!"
 )
 __icon__ = "zwyPluginsIcons/6"
 __id__ = "zwyNoForwardLimit"
-__version__ = "1.1.5"
+__version__ = "2.0.3"
 __author__ = "@zwylair"
-__min_version__ = "12.0.1"
+__min_version__ = "12.5.1"
 
-REQUIRED_ZWYLIB_VERSION = "2.0.0"
+REQUIRED_ZWYLIB_VERSION = "2.0.6"
 
 try:
     import zwylib
@@ -56,7 +64,7 @@ try:
     ):
         raise Exception("!!!")
 
-    from zwylib import SettingEntry, SettingsManager
+    from zwylib import Requests, UI, DialogPicker, HookUtils
 except Exception as _e:
     class RecursiveMock:
         def __call__(self, *args, **kwargs): return self
@@ -69,8 +77,6 @@ except Exception as _e:
         def __mro_entries__(self, bases): return ()
 
     zwylib = RecursiveMock()
-    SettingEntry = RecursiveMock()
-    SettingsManager = RecursiveMock()
 
     l = {
         "en": {
@@ -113,328 +119,314 @@ except Exception as _e:
     run_on_queue(force_stop, delay=50)
 
 
-def get_selected_msgs_array_index(param):
-    message_object = param.args[0]
-    current_dialog_id = get_private_field(param.thisObject, "dialog_id")
-    return int(message_object.getDialogId() != current_dialog_id)
-
-
-def update_reply_button_visibility(chat_activity, should_show: bool):
-    logger.debug("Updating reply button visibility...")
-
-    reply_button = get_private_field(chat_activity, "replyButton") if not IS_NEW_BUTTONS_LAYOUT else None
-    actions_buttons_layout = get_private_field(chat_activity, "actionsButtonsLayout") if IS_NEW_BUTTONS_LAYOUT else None
-
-    if reply_button:
-        new_visibility = View.VISIBLE if should_show else View.GONE
-        reply_button.setVisibility(new_visibility)
-    elif actions_buttons_layout:
-        actions_buttons_layout.showReplyButton(should_show, True)
-
-
-def update_select_button_visibility(chat_activity):
-    logger.debug("Updating select button visibility...")
-
-    java_msgs_sparse = get_private_field(chat_activity, "selectedMessagesIds")
-    messages = get_private_field(chat_activity, "messages")
-    select_button = get_private_field(chat_activity, "selectButton") if not IS_NEW_BUTTONS_LAYOUT else None
-    actions_buttons_layout = get_private_field(chat_activity, "actionsButtonsLayout") if IS_NEW_BUTTONS_LAYOUT else None
-
-    if (
-            (not IS_NEW_BUTTONS_LAYOUT and select_button is None)
-            or (IS_NEW_BUTTONS_LAYOUT and actions_buttons_layout is None)
-            or java_msgs_sparse is None
-    ):
-        return
-
-    java_msgs_main = java_msgs_sparse[0]
-    new_select_visibility = View.GONE
-
-    if java_msgs_main.size() > 1:
-        all_selected_msg_ids = get_sparsearray_keys(java_msgs_main) + get_sparsearray_keys(java_msgs_sparse[1])
-        all_selected_msg_ids.sort()
-
-        if all_selected_msg_ids:
-            begin = all_selected_msg_ids[0]
-            end = all_selected_msg_ids[-1]
-
-            for i in range(messages.size()):
-                msg = messages.get(i)
-                msg_id = msg.getId()
-
-                is_in_bounds = begin < msg_id < end
-                is_selected = java_msgs_main.indexOfKey(msg_id) >= 0
-
-                if is_in_bounds and not is_selected and msg.contentType == 0:
-                    new_select_visibility = View.VISIBLE
-                    break
-
-    should_show = new_select_visibility == View.VISIBLE
-    if IS_NEW_BUTTONS_LAYOUT:
-        actions_buttons_layout.showSelectButton(should_show, True)
-    else:
-        select_button_animator = get_private_field(chat_activity, "selectButtonAnimation")
-        if select_button_animator:
-            select_button_animator.cancel()
-
-        current_visibility = select_button.getVisibility()
-        if new_select_visibility == current_visibility:
-            return
-
-        select_button.setVisibility(View.GONE if should_show else View.VISIBLE)
-        select_button.setAlpha(0.0 if should_show else 1.0)
-        select_button.setScaleY(0.0 if should_show else 1.0)
-
-
-def get_sparsearray_keys(sparse_array):
-    return [] if sparse_array is None else [sparse_array.keyAt(i) for i in range(sparse_array.size())]
-
-
-def cancel_selection_mode(chat_activity):
-    hide_action_mode_method.invoke(chat_activity)
-    update_pinned_msg_view_method.invoke(chat_activity, [True])
-
-
 def split_list_into_chunks(lst: List[int], chunk_size: int) -> List[List[int]]:
     return [lst[i:i + chunk_size] for i in range(0, len(lst), chunk_size)]
 
 
-def decrement_cant_forward_count(chat_activity):
-    val = get_private_field(chat_activity, "cantForwardMessagesCount")
-    val -= 2 
+def delete_messages_hook(param):
+    first_msg_array = param.args[0]
+    second_msg_array = param.args[1]
 
-    logger.debug(f"[after] decrementing cantForwardMessagesCount. new value: {val}")
-    set_private_field(chat_activity, "cantForwardMessagesCount", Integer(val))
+    if first_msg_array.size() > 0:
+        msgs = first_msg_array
+        selected_msg_array_arg_index = 0
+    else:
+        msgs = second_msg_array
+        selected_msg_array_arg_index = 1
 
-    if val == 0:
-        forward_button = get_private_field(chat_activity, "forwardButton")
-        if forward_button:
-            forward_button.setEnabled(True)
-            forward_button.setAlpha(1.0)
+    messages = zwylib.arraylist_to_list(msgs)
+    if len(messages) <= CHUNK_SIZE:
+        return
 
+    message_ids_chunks: List[List[int]] = split_list_into_chunks(messages, CHUNK_SIZE)
+    last_chunk_index = len(message_ids_chunks) - 1
 
-def decrement_cant_delete_count(chat_activity):
-    val = get_private_field(chat_activity, "cantDeleteMessagesCount")
-    val -= 2
-
-    logger.debug(f"[after] decrementing cantDeleteMessagesCount. new value: {val}")
-    set_private_field(chat_activity, "cantDeleteMessagesCount", Integer(val))
-
-    if val == 0:
-        delete_item = get_private_field(chat_activity, "deleteItem")
-        if delete_item:
-            delete_item.setVisibility(View.VISIBLE)
+    for index, chunk in enumerate(message_ids_chunks):
+        param.args[selected_msg_array_arg_index] = zwylib.iterable_to_arraylist(chunk)
+        if index < last_chunk_index:
+            param.method.invoke(param.thisObject, param.args)
 
 
-class SelectorHook(MethodHook):
+@dataclass
+class ForwardCache:
+    selected_account: Optional[int] = None
+    thread_message: Optional[MessageObject] = None
+    send_mono_forum_peer_id: Optional[int] = None
+    send_message_suggestion_params: Optional[Any] = None
+    send_messages_helper: Optional[Any] = None
+
+    def clear(self):
+        self.selected_account = None
+        self.thread_message = None
+        self.send_mono_forum_peer_id = None
+        self.send_message_suggestion_params = None
+        self.send_messages_helper = None
+
+
+async def show_chat_forward_popup(ctx):
+    chat_id: int = -ctx.get("dialog_id")
+    topic_id: int = get_last_fragment().getTopicId()
+
+    try:
+        response = await Requests.search_messages(-chat_id, limit=1, top_msg_id=topic_id)
+    except Exception:
+        show_general_error(exc=True)
+        return
+
+    messages_count = response.count
+    if topic_id != 0:
+        messages_count -= 1  # do not count topic creation message
+
+    def proceed(noquote: bool):
+        run_async(start_chat_forward(ctx, response.count, noquote))
+
+    run_on_ui_thread(UI.AlertDialog(
+        title=L.forward_all_popup_title,
+        text=L.forward_all_popup_text(count=messages_count),
+        buttons=[
+            UI.AlertButton(L.confirm, lambda _, __: proceed(noquote=False)),
+            UI.AlertButton(L.noquote, lambda _, __: proceed(noquote=True), type=AlertDialogBuilder.BUTTON_NEUTRAL),
+            UI.AlertButton(L.close, type=AlertDialogBuilder.BUTTON_NEGATIVE),
+        ]
+    ).show)
+
+
+async def start_chat_forward(ctx, total_msg_count: int, noquote: bool):
+    chat_activity = get_last_fragment()
+    loop = zwylib.async_manager.loop
+
+    try:
+        picked = await DialogPicker.pick_chat()
+    except Exception as e:
+        if not "cancelled" in str(e).lower():
+            show_general_error(exc=True)
+        return
+
+    def forward_messages(future: asyncio.Future, messages: ArrayList, cache: ForwardCache):
+        cache.send_messages_helper.sendMessage(
+            zwylib.iterable_to_arraylist(messages),  # arrayList
+            -picked.dialog_id,  # dialog_id (peer_id)
+            noquote,  # fromMyName (hideSenderName)
+            False,  # hideCaption
+            True,  # notify
+            0,  # scheduleDate
+            0,
+            cache.thread_message,
+            -1,
+            0,  # payStars
+            cache.send_mono_forum_peer_id,
+            cache.send_message_suggestion_params
+        )
+
+        if not future.done():
+            loop.call_soon_threadsafe(future.set_result, None)
+
+    async def worker(sheet: UI.BottomSheet):
+        chat_id: int = -ctx.get("dialog_id")
+        top_msg_id = chat_activity.getTopicId()
+        cache = ForwardCache(
+            selected_account=get_user_config().selectedAccount,
+            thread_message=chat_activity.getThreadMessage(),
+            send_mono_forum_peer_id=chat_activity.getSendMonoForumPeerId(),
+            send_message_suggestion_params=chat_activity.getSendMessageSuggestionParams(),
+            send_messages_helper=get_send_messages_helper(),
+        )
+
+        offset_id = 0
+        forwarded_count = 0
+        current_count = 100
+
+        try:
+            while current_count == 100 and not sheet.dissmissed:
+                response = await Requests.search_messages(-chat_id, limit=100, offset_id=offset_id, top_msg_id=top_msg_id)
+                messages = getattr(response, "messages", None)
+
+                if not messages or messages.isEmpty():
+                    break
+
+                message_ids = []
+                message_objects = []
+
+                for msg in zwylib.arraylist_to_list(messages):
+                    message_ids.append(msg.id)
+
+                    msg_obj = MessageObject(cache.selected_account, msg, False, False)
+                    if msg_obj.canForwardMessage() and not isinstance(msg, TLRPC.TL_messageService):
+                        message_objects.append(msg_obj)
+
+                current_count = len(message_ids)
+                min_id = min(message_ids)
+                offset_id = min_id
+
+                future = loop.create_future()
+                run_on_ui_thread(lambda: forward_messages(future, message_objects, cache))
+                await future
+
+                forwarded_count += current_count
+                progress = forwarded_count / total_msg_count
+                sheet.update_status(progress, L.forward_all_sheet_desc(current=forwarded_count, total=total_msg_count))
+
+                sleep_time = random.uniform(2, 5) if not forwarded_count == total_msg_count else 1
+                await asyncio.sleep(sleep_time)
+
+            run_on_ui_thread(
+                lambda: bulletin.show_success(L.forward_all_success_bulletin(count=forwarded_count)),
+                delay=50
+            )
+        except Exception:
+            logger.error("An error occurred:", exc_info=True)
+            show_general_error(exc=True)
+        finally:
+            sheet.finish()
+            cache.clear()
+
+    def show_sheet():
+        sheet = UI.BottomSheet(L.forward_all_sheet_title, "..", random.choice(stickers), worker)
+        sheet.show()
+        sheet.start_worker()
+
+    run_on_ui_thread(show_sheet)
+
+
+def show_general_error(text_to_log: Optional[str] = None, exc=False):
+    object_to_log = text_to_log if not exc else zwylib.format_exc()
+    logger.error("An error occurred:", object_to_log)
+    bulletin.show_error_with_copy(L.general_error, object_to_log)
+
+
+class DexLoader:
     def __init__(self):
-        super().__init__()
-        self.messages_array: Dict[int, MessageObject] = {}
-        self.is_processing_msg_group = False
-        self.is_last_in_group = False
-        self.handle_end_of_select_msg_group_call = False
+        self.java_class = None
 
-    def before_hooked_method(self, param):
-        chat_activity = param.thisObject
-        selected_msg_obj = param.args[0]
-        tapped_outside: bool = param.args[1]
-        is_last: bool = param.args[2]
-        is_grouped = selected_msg_obj.getGroupId() != 0
-
-        if self.is_processing_msg_group:
-            self.is_last_in_group = is_last
-            logger.debug(f"[before] selected group member (msg_id={selected_msg_obj.getId()}, last={self.is_last_in_group})")
-            return
-
-        if tapped_outside and is_last and is_grouped:
-            logger.debug(f"[before] started selection of a group (with replaced array) (msg_id={selected_msg_obj.getId()})")
-            self.is_processing_msg_group = True
-
-        # replace selected messages array
-        index = get_selected_msgs_array_index(param)
-        java_msgs_sparse = get_private_field(chat_activity, "selectedMessagesIds")
-        java_msgs_sparse[index] = param.thisObject.SparseArrayWithTouch()
-        set_private_field(chat_activity, "selectedMessagesIds", java_msgs_sparse)
-
-    def after_hooked_method(self, param):
-        if self.handle_end_of_select_msg_group_call:
-            self.handle_end_of_select_msg_group_call = False
-            return
-
-        if self.is_processing_msg_group:
-            if not self.is_last_in_group:
-                return
-
-            logger.debug("[after] ended selection of group.")
-
-            self.is_processing_msg_group = False
-            self.is_last_in_group = False
-            self.handle_end_of_select_msg_group_call = True
-
-        chat_activity = param.thisObject
-        index = get_selected_msgs_array_index(param)
-
-        java_msgs_sparse = get_private_field(chat_activity, "selectedMessagesIds")
-        selected_msgs_array = java_msgs_sparse[index]
-        
-        chat_mode = get_private_field(chat_activity, "chatMode")
-        current_chat = get_private_field(chat_activity, "currentChat")
-        is_in_schedule_mode = chat_mode == 1
-
-        # add/remove new messages from local db
-        for index in reversed(range(selected_msgs_array.size())):
-            message_id = selected_msgs_array.keyAt(index)
-            message_object = selected_msgs_array.get(message_id)
-
-            if message_id in self.messages_array.keys():
-                logger.debug(f"[after] unselecting message id: {message_id}.")
-
-                if not message_object.canForwardMessage():
-                    decrement_cant_forward_count(chat_activity)
-
-                if not message_object.canDeleteMessage(is_in_schedule_mode, current_chat):
-                    decrement_cant_delete_count(chat_activity)
-
-                self.messages_array.pop(message_id)
-            else:
-                logger.info(f"[after] selecting message id: {message_id}.")
-                self.messages_array[message_id] = message_object
-
-        # restore selected messages
-        selected_msgs_array.clear()
-        for k, v in self.messages_array.items():
-            selected_msgs_array.put(k, v)
-
-        # handle no messages selected case
-        if len(self.messages_array) == 0:
-            cancel_selection_mode(chat_activity)
-            return
-
-        logger.debug(f"[after] local db: {self.messages_array}.")
-        logger.debug(f"[after] java db: {selected_msgs_array}.")
-
-        update_reply_button_visibility(chat_activity, len(self.messages_array) == 1)
-        update_select_button_visibility(chat_activity)
-
-        # separator
-        for _ in range(3):
-            logger.debug("[after] \n")
-
-    def clear_message_storage(self):
-        self.messages_array.clear()
-        logger.debug("Local selected messages db was cleaned.")
-
-
-class ClearSelectionHook(MethodHook):
-    def before_hooked_method(self, param):
-        selector_hook.clear_message_storage()
-
-
-class MultiSelectorHook(MethodHook):
-    class _BypassLimitReachedHook(MethodReplacement):
-        def replace_hooked_method(self, _param):
+    def inject(self) -> bool:
+        if Build.VERSION.SDK_INT < Build.VERSION_CODES.O:
+            logger.error("InMemoryDexClassLoader requires Android 8.0 or greater.")
+            bulletin.show_error(L.dex_not_supported)
             return False
 
-    def after_hooked_method(self, param):
-        chat_list_view = get_private_field(param.thisObject, "chatListView")
-        selection_listener = get_private_field(chat_list_view, "multiSelectionListener")
-        method = selection_listener.getClass().getMethod("limitReached")
-        hook(method, self._BypassLimitReachedHook())
+        ctx = ApplicationLoader.applicationContext
+        compressed_dex_bytes = base64.b64decode(DEX_BASE64.strip())
+
+        try:
+            dex_bytes = lzma.decompress(compressed_dex_bytes)
+        except Exception:
+            logger.error("Failed to decompress DEX with LZMA:", exc_info=True)
+            return False
+
+        try:
+            buffer = ByteBuffer.wrap(dex_bytes)
+            class_loader = InMemoryDexClassLoader(buffer, ctx.getClassLoader())
+
+            self.java_class = class_loader.loadClass("org.zwylair.nfldex.PluginCore")
+            self.java_class.getDeclaredMethod(
+                "init",
+                jclass("android.content.Context"),
+                jclass("java.lang.String"),
+            ).invoke(None, ctx, __id__)
+
+            logger.info("DEX loaded successfully.")
+            return True
+        except Exception:
+            logger.warning("InMemoryDexClassLoader load failed:", exc_info=True)
+            return False
 
 
-class DeleteMessagesHook(XposedHook):
-    chunk_size = 100
-
-    def before_hooked_method(self, param):
-        first_msg_array = param.args[0]
-        second_msg_array = param.args[1]
-
-        if first_msg_array.size() > 0:
-            msgs = first_msg_array
-            selected_msg_array_arg_index = 0
-        else:
-            msgs = second_msg_array
-            selected_msg_array_arg_index = 1
-
-        messages = zwylib.arraylist_to_list(msgs)
-
-        logger.debug(f"got messages list (size={len(messages)})")
-
-        if len(messages) <= self.chunk_size:
-            logger.debug(f"{len(messages)} <= {self.chunk_size}. split skipped.")
-
-            # separator
-            for _ in range(5):
-                logger.debug("")
-            return
-
-        message_ids_chunks: List[List[int]] = split_list_into_chunks(messages, self.chunk_size)
-        last_chunk_index = len(message_ids_chunks) - 1
-
-        logger.debug(f"split to {len(message_ids_chunks)} chunks of ~{self.chunk_size}")
-
-        for index, chunk in enumerate(message_ids_chunks):
-            preview = ", ".join(map(str, chunk[:5]))
-            logger.debug(f"\t[chunk {index}] {preview}, ...")
-
-            param.args[selected_msg_array_arg_index] = zwylib.iterable_to_arraylist(chunk)
-
-            if index < last_chunk_index:
-                param.method.invoke(param.thisObject, param.args)
-
-        # separator
-        for _ in range(5):
-            logger.debug("")
-
-
+stickers = [
+    "yuexinmiao_one/29",
+    "ZwySticks_by_fStikBot/114",
+    "potnieyaicasticker/10",
+    "potnieyaicasticker/77",
+    "potnieyaicasticker/114",
+    "potnieyaicasticker/117",
+    "Tlipoca_by_botireina_bot/2",
+    "SuzumeEmoteLab/39",
+    "OtagatO_by_fStikBot/16",
+    "chillendons/109",
+    "lidreron/75",
+    "UnfortunateBlushReptile_by_fStikBot/13",
+    "UnfortunateBlushReptile_by_fStikBot/21",
+    "Lilpussi2004/12",
+    "pk_3064062_by_Ctikerubot/17",
+]
 AUTOUPDATE_CHANNEL_ID = 2521243181
 AUTOUPDATE_MSG_ID = 53
+DEX_BASE64 = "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"
+CHUNK_SIZE = 100
+L = zwylib.locales_controller.generate_locale_class({
+    "en": {
+        "general_error": "An error occurred. Send copied info to @zwylair.",
+        "forward_all_menu": "Forward all messages",
+        "forward_all_popup_title": "Forward all messages",
+        "forward_all_popup_text": "Are you sure you want to forward all {count} messages from this chat? This may take some time.",
+        "forward_all_sheet_title": "Forwarding messages",
+        "forward_all_sheet_desc": "Processed: {current}/{total}",
+        "forward_all_success_bulletin": "Successfully forwarded {count} messages!",
+        "confirm": "Confirm",
+        "close": "Close",
+        "noquote": "No Quote",
+        "dex_not_supported": "Android 8.0+ is required! Main plugin's features are disabled.",
+    },
+    "ru": {
+        "general_error": "Произошла ошибка. Отправьте скопированную инфу @zwylair.",
+        "forward_all_menu": "Переслать весь чат",
+        "forward_all_popup_title": "Пересылка всех сообщений",
+        "forward_all_popup_text": "Вы уверены, что хотите переслать все сообщения ({count} шт.) из этого чата? Это может занять некоторое время.",
+        "forward_all_sheet_title": "Пересылка сообщений",
+        "forward_all_sheet_desc": "Обработано: {current}/{total}",
+        "forward_all_success_bulletin": "Успешно переслано сообщений: {count}!",
+        "confirm": "Подтвердить",
+        "close": "Закрыть",
+        "noquote": "Без автора",
+        "dex_not_supported": "Требуется Android 8.0 или выше! Функционал плагина недоступен.",
+    },
+    "uk": {
+        "general_error": "Виникла помилка. Відправте скопійовану інфу @zwylair.",
+        "forward_all_menu": "Переслати весь чат",
+        "forward_all_popup_title": "Пересилка всіх повідомлень",
+        "forward_all_popup_text": "Ви впевнені, що хочете переслати всі повідомлення ({count} шт.) з цього чату? Це може зайняти деякий час.",
+        "forward_all_sheet_title": "Пересилка повідомлень",
+        "forward_all_sheet_desc": "Оброблено: {current}/{total}",
+        "forward_all_success_bulletin": "Успішно переслано {count} повідомлень!",
+        "confirm": "Підтвердити",
+        "close": "Закрити",
+        "noquote": "Без автора",
+        "dex_not_supported": "Потрібен Android 8.0 чи вище! Функціонал плагіна недоступний.",
+    },
+})
 
-IS_NEW_BUTTONS_LAYOUT = zwylib.is_client_version_sufficient("12.2.0")
-
-selector_hook = SelectorHook()
 logger = zwylib.build_log(__name__)
-hook: Callable
-
-ChatActivity = jclass("org.telegram.ui.ChatActivity").getClass()
-hide_action_mode_method = ChatActivity.getDeclaredMethod("hideActionMode")
-hide_action_mode_method.setAccessible(True)
-update_pinned_msg_view_method = ChatActivity.getDeclaredMethod("updatePinnedMessageView", Boolean.TYPE)
-update_pinned_msg_view_method.setAccessible(True)
+bulletin = zwylib.build_bulletin_helper()
+run_async = zwylib.async_manager.run_task
+dex_loader = DexLoader()
 
 
 class NoForwardLimit(BasePlugin):
     def on_plugin_load(self):
-        global hook
-        hook = self.hook_method
-
         zwylib.add_autoupdater_task(AUTOUPDATE_CHANNEL_ID, AUTOUPDATE_MSG_ID)
 
         self.add_on_send_message_hook()
-        self.add_hook("TL_messages_forwardMessages")
 
-        selector_method = ChatActivity.getDeclaredMethod("addToSelectedMessages", MessageObject, Boolean.TYPE, Boolean.TYPE)
-        selector_method.setAccessible(True)
-        self.hook_method(selector_method, selector_hook)
+        method = HookUtils.find_max_args_method(get_messages_controller().getClass(), "deleteMessages")
+        HookUtils.hook_before(method, delete_messages_hook)
 
-        clear_selection_method = ChatActivity.getDeclaredMethod("hideActionMode")
-        clear_selection_method.setAccessible(True)
-        self.hook_method(clear_selection_method, ClearSelectionHook())
+        self.add_menu_item(MenuItemData(
+            menu_type=MenuItemType.CHAT_ACTION_MENU,
+            text=L.forward_all_menu,
+            icon="msg_forward",
+            on_click=lambda ctx: run_async(show_chat_forward_popup(ctx))
+        ))
 
-        multi_selector_method = ChatActivity.getDeclaredMethod("startMultiselect", Integer.TYPE)
-        multi_selector_method.setAccessible(True)
-        self.hook_method(multi_selector_method, MultiSelectorHook())
-
-        clazz = get_messages_controller().getClass()
-        delete_messages_method = clazz.getDeclaredMethod("deleteMessages", ArrayList, ArrayList, TLRPC.EncryptedChat, Long.TYPE, Boolean.TYPE, Integer.TYPE, Boolean.TYPE, Long.TYPE, TLObject, Integer.TYPE, Boolean.TYPE, Integer.TYPE)
-        self.hook_method(delete_messages_method, DeleteMessagesHook())
+        if not dex_loader.inject():
+            raise Exception("Failed to load dex module.")
 
         logger.info("Loaded.")
 
     def on_plugin_unload(self):
+        if dex_loader.java_class:
+            try:
+                dex_loader.java_class.getDeclaredMethod("unload").invoke(None)
+            except Exception:
+                logger.error("Dex unload error:", exc_info=True)
+            finally:
+                dex_loader.java_class = None
         logger.info("Unloaded.")
-
-    def pre_request_hook(self, req_name, account, req):
-        if req_name == "TL_messages_forwardMessages":
-            selector_hook.clear_message_storage()
-        return HookResult()
